@@ -49,15 +49,15 @@ If you extend one of FoF SEO's page drivers and override its constructor:
 `DiscussionPage` and `DiscussionBestAnswerPage` also take
 `FoF\Seo\Page\DiscussionContext $context` immediately after `$authorSchema`.
 Pass it through when overriding the constructor. This internal service shares
-lookups between the drivers for a single request. Use
-`DiscussionContext::window()` to access the page's posts in place of the
-removed `DiscussionContext::firstPost()`.
+lookups between the drivers for a single request.
 
 `DiscussionPage::buildForumPosting()` still accepts an optional `$replies`
 collection. It now filters replies within the current page window and
 crawler limit. Replies outside the window are dropped. With a custom
 discussion view, no replies are emitted.
 
-`LoadsMentionRelations::mentionRelations()` now takes a
-`Flarum\User\User` in place of the previous boolean. `PageWindow` now calls it on
-behalf of the page drivers.
+`DiscussionPage` and `DiscussionBestAnswerPage` no longer use the
+`LoadsMentionRelations` trait, so a subclass that called
+`$this->mentionRelations(...)` must `use` the trait itself. Its
+`mentionRelations()` now takes the viewing `Flarum\User\User` in place of the
+previous boolean, and returns relations scoped to what that user may see.

@@ -65,8 +65,12 @@ class DiscussionContext
         }
 
         $discussion = $this->discussions[$key];
-        if ($discussion !== false && $request->getAttribute('fofSeoDocument') !== null) {
-            $this->windows[$discussion] ??= new PageWindow($discussion, $this->extensions, $this->log, $request);
+        // A window built earlier without the page's document (window() called
+        // before PageListener ran) is a guest fallback: replace it once the
+        // document is known, so the page's own posts are used.
+        if ($discussion !== false && $request->getAttribute('fofSeoDocument') !== null
+            && !($this->windows[$discussion] ?? null)?->hasRequest()) {
+            $this->windows[$discussion] = new PageWindow($discussion, $this->extensions, $this->log, $request);
         }
 
         return $discussion ?: null;

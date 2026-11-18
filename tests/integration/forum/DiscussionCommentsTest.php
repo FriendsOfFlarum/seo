@@ -19,11 +19,13 @@ use Flarum\Frontend\Document;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
+use FoF\Seo\Page\DiscussionContext;
 use FoF\Seo\Tests\integration\ForumHtmlTestCase;
 use Illuminate\Database\ConnectionInterface;
 use Monolog\Handler\TestHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * When "crawl all posts" is enabled, a discussion's replies are exposed as
@@ -337,6 +339,24 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
             array_map(fn (int $id) => "Window post $id.", range(5, $viewer === null ? 23 : 20)),
             array_column($posting['comment'], 'text')
         );
+    }
+
+    /**
+     * Another content callback can ask for the window before fof/seo has the
+     * page's document. That early window is a guest fallback; once the document
+     * is known it must be replaced, or the page's replies are lost.
+     */
+    #[Test]
+    public function an_early_window_lookup_does_not_hide_the_page_comments(): void
+    {
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document, ServerRequestInterface $request) {
+            $context = $this->app()->getContainer()->make(DiscussionContext::class);
+            $context->window($context->resolve($request));
+        }, 10));
+        $this->seedThread();
+
+        $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
+        $this->assertNotEmpty($entry['comment'] ?? []);
     }
 
     #[Test]
@@ -731,10 +751,9 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     }
 
     /**
-     * Rendering a reply runs flarum/mentions' formatter, which looks up what
-     * each mention refers to unless the reply has its mentions loaded. Loading
-     * them with the replies keeps that from costing queries per reply. With
-     * tags enabled, replies can mention tags too.
+     * Replies on the page take their bodies from core's payload, so fof/seo
+     * renders none of them; this guards that building the markup over replies
+     * with post, user and (with tags) tag mentions adds no per-reply queries.
      */
     #[Test]
     #[DataProvider('withAndWithoutTags')]

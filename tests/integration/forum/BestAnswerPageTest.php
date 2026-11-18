@@ -13,6 +13,8 @@ namespace FoF\Seo\Tests\integration\forum;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Extend;
+use Flarum\Frontend\Document;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
@@ -708,10 +710,11 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * Rendering an answer runs flarum/mentions' formatter, which looks up what
-     * each mention refers to unless the answer has its mentions loaded. Every
-     * answer here mentions the same user, so some of those lookups repeat a
-     * value; counted directly, as the harness would only warn about them.
+     * Answers on the page take their bodies from core's payload, so fof/seo
+     * renders none of them; this guards that building the markup over answers
+     * with mentions adds no per-answer queries. Every answer here mentions the
+     * same user, so a per-answer lookup would repeat a value; counted directly,
+     * as the harness would only warn about it.
      */
     #[Test]
     public function answers_with_mentions_do_not_look_them_up_per_answer(): void
@@ -736,9 +739,9 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * Rendering answers is the costly part of the page, so as for comments on
-     * other discussions, `seo_post_crawler_limit` caps how many are rendered:
-     * the first answers by number, plus the accepted answer wherever it is.
+     * As for comments on other discussions, `seo_post_crawler_limit` caps how
+     * many answers on the page are marked up: the first by number, plus the
+     * accepted answer.
      */
     #[Test]
     public function answers_are_capped_by_the_limit_but_the_accepted_answer_is_kept(): void
@@ -992,6 +995,36 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->assertArrayNotHasKey('text', $withoutOp);
         $this->assertArrayNotHasKey('acceptedAnswer', $withoutOp);
         $this->assertSame('Answer 5.', $withoutOp['suggestedAnswer'][0]['text'] ?? null);
+    }
+
+    /**
+     * When the discussion view is replaced, fof/seo renders the accepted answer
+     * itself, so its mentions must be looked up as the viewer: a guest must not
+     * learn who wrote a post in a discussion they can't see. (On core's own view
+     * the body comes from the page's payload, which core renders.)
+     */
+    #[Test]
+    public function a_rendered_accepted_answer_looks_up_mentions_as_the_viewer(): void
+    {
+        $this->extension('flarum-mentions');
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
+            $document->content = '<p>Custom discussion body.</p>';
+        }, 10));
+        $this->seedQnaWithAnswers(1, 'answers', 2, mentions: true, acceptedAnswer: 2);
+
+        // Answer 2 (post 103) mentions post 152 in discussion 51. Give that post
+        // a distinctive author, then hide its discussion from guests.
+        $this->database()->table('users')->insert(['id' => 999, 'username' => 'secretauthor', 'email' => 'secret@machine.local', 'is_email_confirmed' => true, 'password' => 'secret', 'joined_at' => Carbon::now()]);
+        $this->database()->table('posts')->where('id', 152)->update(['user_id' => 999]);
+        $this->database()->table('discussions')->where('id', 51)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+
+        $accepted = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity']['acceptedAnswer']['text'] ?? '';
+        $this->assertStringContainsString('Answer 2.', $accepted);
+        $this->assertStringNotContainsString('secretauthor', $accepted);
+
+        // The admin can see the hidden discussion, so the mention names its author.
+        $adminAccepted = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers', 1), 'QAPage')['mainEntity']['acceptedAnswer']['text'] ?? '';
+        $this->assertStringContainsString('secretauthor', $adminAccepted);
     }
 
     #[Test]

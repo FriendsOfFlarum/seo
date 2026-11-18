@@ -89,6 +89,11 @@ final class PageWindow
         }
     }
 
+    public function hasRequest(): bool
+    {
+        return $this->request !== null;
+    }
+
     public static function eligible(Post $post): bool
     {
         return $post->type === 'comment' && $post->hidden_at === null && !$post->is_private;

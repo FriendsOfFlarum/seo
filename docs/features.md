@@ -53,7 +53,7 @@ where it is previewed. It is eligible even with post crawling turned off.
 
 Page-specific reply markup requires Flarum's standard discussion view. A
 custom discussion view gets the opening post and accepted answer when eligible.
-An extension's content callback with a priority below zero can still change
+An extension's content callback with a priority of zero or below can still change
 the discussion view after SEO has generated the markup.
 
 ### Indexing controls
@@ -95,7 +95,7 @@ The JSON-LD is tailored per page type and carries `inLanguage` on every page:
 | Page | schema.org type | Notable properties |
 | --- | --- | --- |
 | Index | `WebPage` + `WebSite` | `publisher`, `SearchAction` (sitelinks search box) |
-| Discussion | `DiscussionForumPosting` | `author`, `headline`, `text`, `datePublished` (when the discussion was started), `dateModified` (when the opening post was last edited; left out if it never was), breadcrumb, `interactionStatistic` for comments, likes and views, and (with post crawling on) a `comment[]` of replies from that page, each with its own `datePublished`, `dateModified` when edited, and like/upvote count |
+| Discussion | `DiscussionForumPosting` | `author`, `headline`, `text`, `datePublished` (when the discussion was started), `dateModified` (when the opening post was last edited; left out if it never was), breadcrumb, `interactionStatistic` for comments, likes and views, and (with post crawling on) a `comment[]` of replies from that page. `url` is always page one; on pages without the opening post, its `text`, `image`, `dateModified` and likes are left out. Each reply has its own `datePublished`, `dateModified` when edited, and like/upvote count |
 | Q&A discussion | `QAPage` | `Question` with `acceptedAnswer`/`suggestedAnswer`, `upvoteCount`, `answerCount` (needs fof/best-answer). The question and each answer carry `datePublished`, and `dateModified` when that post was edited. Only when at least one answer with text, an image or a video is included: the accepted answer, or (with post crawling on) a reply on that page. Otherwise the discussion is described like any other, as `DiscussionForumPosting` |
 | Tag | `CollectionPage` | `name`, and a `mainEntity` `ItemList` of the tag's recent discussions |
 | User profile | `ProfilePage` | `Person` with `alternateName`, `identifier`, `agentInteractionStatistic` (posts/discussions) |
