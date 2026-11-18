@@ -152,6 +152,24 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         );
     }
 
+    /**
+     * `isPartOf` is a DiscussionForumPosting property; neither QAPage nor its
+     * Question gets one, even when the discussion has a primary tag.
+     */
+    #[Test]
+    public function qa_page_has_no_is_part_of(): void
+    {
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaDiscussion();
+
+        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+        $qaPage = $this->findSchemaEntry($html, 'QAPage');
+
+        $this->assertNotNull($qaPage);
+        $this->assertArrayNotHasKey('isPartOf', $qaPage);
+        $this->assertArrayNotHasKey('isPartOf', $qaPage['mainEntity'] ?? []);
+    }
+
     #[Test]
     public function qa_page_marks_accepted_and_suggested_answers(): void
     {
