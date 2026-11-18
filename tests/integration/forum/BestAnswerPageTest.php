@@ -17,10 +17,12 @@ use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
 use FoF\Seo\Extend\SEO;
+use FoF\Seo\Listeners\PageListener;
 use FoF\Seo\Page\PageDriverInterface;
 use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\SeoProperties;
 use FoF\Seo\Tests\integration\ForumHtmlTestCase;
+use Illuminate\Database\Events\QueryExecuted;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
@@ -973,6 +975,49 @@ class BestAnswerPageTest extends ForumHtmlTestCase
                 $this->assertSame($suffix === '' ? 'Question?' : null, $question['text'] ?? null);
             }
         }
+    }
+
+    #[Test]
+    public function near_url_previews_an_off_window_answer_only_with_the_opening_post(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+
+        $withOp = $this->findSchemaEntry($this->fetchForumHtml('/d/1-long/3'), 'QAPage')['mainEntity'];
+        $this->assertSame('Question?', $withOp['text'] ?? null);
+        $this->assertSame('Answer 44.', $withOp['acceptedAnswer']['text'] ?? null);
+
+        $withoutOp = $this->findSchemaEntry($this->fetchForumHtml('/d/1-long/15'), 'QAPage')['mainEntity'];
+        $this->assertArrayNotHasKey('text', $withoutOp);
+        $this->assertArrayNotHasKey('acceptedAnswer', $withoutOp);
+        $this->assertSame('Answer 5.', $withoutOp['suggestedAnswer'][0]['text'] ?? null);
+    }
+
+    #[Test]
+    public function qna_skips_gamification_counts_for_window_posts(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions', 'fof-gamification');
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaWithAnswers(1, 'answers', 3);
+
+        $upvoteQueries = [];
+        $this->app()->getContainer()->make('events')->listen(QueryExecuted::class, function (QueryExecuted $query) use (&$upvoteQueries) {
+            if (!str_contains($query->sql, 'upvotes_count')) {
+                return;
+            }
+
+            foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+                if (($frame['class'] ?? '') === PageListener::class && ($frame['function'] ?? '') === 'determine') {
+                    $upvoteQueries[] = $query->sql;
+                    break;
+                }
+            }
+        });
+
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity'];
+        $this->assertSame(1, $question['acceptedAnswer']['upvoteCount']);
+        $this->assertSame([], $upvoteQueries);
     }
 
     #[Test]

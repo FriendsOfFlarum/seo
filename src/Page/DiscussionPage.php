@@ -201,7 +201,7 @@ class DiscussionPage implements PageDriverInterface
         }
 
         $firstPost = $window->firstPost($discussion);
-        $window->prepare($discussion, $firstPost, $pageReplies, $replyMedia);
+        $window->prepare($discussion, $firstPost, $pageReplies, $replyMedia, includeUpvotes: $enableGamification);
         $dateModified = $firstPost === null ? null : PostDates::modified($firstPost);
 
         if ($dateModified === null) {
@@ -237,7 +237,9 @@ class DiscussionPage implements PageDriverInterface
             }
         } else {
             foreach ($window->media($firstPost) as $field => $value) {
-                $properties->setSchemaJson($field, $value);
+                if ($field !== 'image' || !$seoMeta->open_graph_image) {
+                    $properties->setSchemaJson($field, $value);
+                }
             }
 
             if ($showApproval) {

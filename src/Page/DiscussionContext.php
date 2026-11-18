@@ -13,6 +13,7 @@ namespace FoF\Seo\Page;
 
 use Flarum\Discussion\Discussion;
 use Flarum\Extension\ExtensionManager;
+use Flarum\Foundation\ErrorHandling\LogReporter;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
 use Flarum\Http\UrlGenerator;
@@ -37,6 +38,7 @@ class DiscussionContext
         private readonly SlugManager $slugs,
         private readonly UrlGenerator $url,
         private readonly ExtensionManager $extensions,
+        private readonly LogReporter $log,
     ) {
         $this->discussions = new WeakMap();
         $this->breadcrumbs = new WeakMap();
@@ -64,7 +66,7 @@ class DiscussionContext
 
         $discussion = $this->discussions[$key];
         if ($discussion !== false && $request->getAttribute('fofSeoDocument') !== null) {
-            $this->windows[$discussion] ??= new PageWindow($discussion, $this->extensions, $request);
+            $this->windows[$discussion] ??= new PageWindow($discussion, $this->extensions, $this->log, $request);
         }
 
         return $discussion ?: null;
@@ -77,6 +79,6 @@ class DiscussionContext
 
     public function window(Discussion $discussion): PageWindow
     {
-        return $this->windows[$discussion] ??= new PageWindow($discussion, $this->extensions, null);
+        return $this->windows[$discussion] ??= new PageWindow($discussion, $this->extensions, $this->log, null);
     }
 }

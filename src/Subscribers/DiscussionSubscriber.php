@@ -11,14 +11,9 @@
 
 namespace FoF\Seo\Subscribers;
 
-use Flarum\Database\Eloquent\Collection;
 use Flarum\Discussion\Discussion;
 use Flarum\Discussion\Event as DiscussionEvent;
-use Flarum\Extension\ExtensionManager;
 use Flarum\Post\CommentPost;
-use Flarum\User\Guest;
-use FoF\Seo\Page\LoadsMentionRelations;
-use FoF\Seo\Page\PageWindow;
 use FoF\Seo\SeoMeta\Event\Created;
 use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\SeoProperties;
@@ -29,11 +24,8 @@ use Illuminate\Contracts\Events\Dispatcher;
  */
 class DiscussionSubscriber
 {
-    use LoadsMentionRelations;
-
     public function __construct(
         private readonly SeoProperties $seoProperties,
-        private readonly ExtensionManager $extensionManager,
     ) {
     }
 
@@ -119,9 +111,7 @@ class DiscussionSubscriber
         }
 
         // Set discussion description and image
-        if ($firstPost instanceof CommentPost && PageWindow::eligible($firstPost)) {
-            // Metadata is shared by every viewer, including guests.
-            (new Collection([$firstPost]))->load($this->mentionRelations(new Guest()));
+        if ($firstPost instanceof CommentPost) {
             $content = $firstPost->formatContent();
 
             // Set page description

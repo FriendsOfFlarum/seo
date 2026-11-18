@@ -21,6 +21,7 @@ use Flarum\Tags\Tag;
 use Flarum\User\User;
 use FoF\Seo\Tests\integration\ForumHtmlTestCase;
 use Illuminate\Database\ConnectionInterface;
+use Monolog\Handler\TestHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -56,42 +57,32 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
             .'</UPL-IMAGE-PREVIEW></p>';
     }
 
-    private function seedThread(): void
+    private function seedThread(bool $long = false): void
     {
+        $posts = $long ? array_map(fn (int $number) => [
+            'id' => $number,
+            'discussion_id' => 1,
+            'number' => $number,
+            'user_id' => 2,
+            'type' => 'comment',
+            'content' => "<t><p>Window post $number.</p></t>",
+            'created_at' => Carbon::now(),
+        ], range(1, 63)) : [
+            ['id' => 1, 'discussion_id' => 1, 'number' => 1, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>The question.</p></t>', 'created_at' => Carbon::now()],
+            ['id' => 2, 'discussion_id' => 1, 'number' => 2, 'user_id' => 3, 'type' => 'comment', 'content' => '<t><p>The popular reply.</p></t>', 'created_at' => Carbon::now()],
+            ['id' => 3, 'discussion_id' => 1, 'number' => 3, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>Another reply.</p></t>', 'created_at' => Carbon::now()],
+        ];
+
         $this->prepareDatabase([
             User::class => [
                 ['id' => 2, 'username' => 'alice', 'email' => 'a@example.com', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'is_email_confirmed' => 1],
                 ['id' => 3, 'username' => 'bob', 'email' => 'b@example.com', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'is_email_confirmed' => 1],
             ],
             Discussion::class => [
-                ['id' => 1, 'title' => 'How do I bake bread', 'slug' => 'bake-bread', 'user_id' => 2, 'first_post_id' => 1, 'comment_count' => 3, 'created_at' => Carbon::now()],
+                ['id' => 1, 'title' => 'How do I bake bread', 'slug' => 'bake-bread', 'user_id' => 2, 'first_post_id' => 1, 'comment_count' => count($posts), 'created_at' => Carbon::now()],
             ],
-            Post::class => [
-                ['id' => 1, 'discussion_id' => 1, 'number' => 1, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>The question.</p></t>', 'created_at' => Carbon::now()],
-                ['id' => 2, 'discussion_id' => 1, 'number' => 2, 'user_id' => 3, 'type' => 'comment', 'content' => '<t><p>The popular reply.</p></t>', 'created_at' => Carbon::now()],
-                ['id' => 3, 'discussion_id' => 1, 'number' => 3, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>Another reply.</p></t>', 'created_at' => Carbon::now()],
-            ],
+            Post::class => $posts,
         ]);
-    }
-
-    private function seedLongThread(): void
-    {
-        $this->seedThread();
-        $this->database()->table('discussions')->where('id', 1)->update(['comment_count' => 63]);
-        $posts = [];
-        foreach (range(1, 63) as $number) {
-            $posts[] = [
-                'id' => $number,
-                'discussion_id' => 1,
-                'number' => $number,
-                'user_id' => 2,
-                'type' => 'comment',
-                'content' => "<t><p>Window post $number.</p></t>",
-                'created_at' => Carbon::now(),
-            ];
-        }
-        $this->database()->table('posts')->where('discussion_id', 1)->delete();
-        $this->database()->table('posts')->insert($posts);
     }
 
     public static function windows(): array
@@ -112,7 +103,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     public function page_markup_matches_the_rendered_window(string $path, int $first, int $last): void
     {
         $this->extension('flarum-mentions');
-        $this->seedLongThread();
+        $this->seedThread(long: true);
         // The reply to #60 is included by the API on page 3.
         $this->database()->table('post_mentions_post')->insert(['post_id' => 61, 'mentions_post_id' => 60]);
 
@@ -121,6 +112,22 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
             $this->assertStringContainsString('Window post 61.', $html);
         }
         $this->assertWindow($html, $first ? range($first, $last) : []);
+    }
+
+    #[Test]
+    public function the_window_query_uses_post_id_to_break_number_ties(): void
+    {
+        $this->seedThread(long: true);
+
+        $queries = $this->queriesDuring(fn () => $this->assertWindow(
+            $this->fetchForumHtml('/d/1-bake-bread?page=3'),
+            range(41, 60)
+        ));
+        $grammar = $this->database()->getQueryGrammar();
+        $order = 'order by '.$grammar->wrap('number').' asc, '.$grammar->wrap('posts.id').' asc';
+        $windowSelect = 'select '.$grammar->wrap('posts.id').', '.$grammar->wrap('posts.number');
+        $this->assertCount(1, array_filter($queries, fn (string $sql) => str_starts_with($sql, $windowSelect)
+            && str_contains($sql, $order)));
     }
 
     private function assertWindow(string $html, array $expected): void
@@ -269,7 +276,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     #[Test]
     public function event_posts_and_number_gaps_shift_the_window_like_core(): void
     {
-        $this->seedLongThread();
+        $this->seedThread(long: true);
         $this->database()->table('posts')->where('id', 5)->update([
             'type' => 'discussionRenamed',
             'content' => json_encode(['Old title', 'New title']),
@@ -284,7 +291,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     public function later_page_references_the_op_without_body(): void
     {
         $this->extension('flarum-likes');
-        $this->seedLongThread();
+        $this->seedThread(long: true);
         $this->database()->table('posts')->where('id', 1)->update(['edited_at' => Carbon::now()->addDay()]);
         $this->database()->table('post_likes')->insert(['post_id' => 1, 'user_id' => 3]);
 
@@ -317,7 +324,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
                 $query->orWhereRaw('1 = 1');
             }
         }, 'viewPrivate'));
-        $this->seedLongThread();
+        $this->seedThread(long: true);
         $this->database()->table('posts')->whereIn('id', [3, 4])->update(['is_private' => true]);
         $this->database()->table('posts')->where('id', 2)->update(['hidden_at' => Carbon::now()]);
 
@@ -348,6 +355,36 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     }
 
     #[Test]
+    public function a_model_render_failure_is_reported_and_the_body_is_omitted(): void
+    {
+        $failure = new \RuntimeException('Cannot render the opening post.');
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) use ($failure) {
+            $document->content = '<p>Custom discussion body.</p>';
+            // Core has finished building its payload. Fail the SEO model render.
+            $this->app()->getContainer()->make(Formatter::class)->addRenderingCallback(function () use ($failure) {
+                throw $failure;
+            });
+        }, 10));
+        $this->seedThread();
+        $this->prepareDatabase(['seo_meta' => [[
+            'object_type' => 'discussions',
+            'object_id' => 1,
+            'created_at' => Carbon::now(),
+            'updated_at' => Carbon::now(),
+        ]]]);
+
+        $log = new TestHandler();
+        $this->app()->getContainer()->make('log')->pushHandler($log);
+
+        $html = $this->fetchForumHtml('/d/1-bake-bread');
+        $this->assertTrue($log->hasErrorThatContains($failure->getMessage()));
+        $this->assertStringContainsString('<p>Custom discussion body.</p>', $html);
+        $entry = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertNotNull($entry);
+        $this->assertArrayNotHasKey('text', $entry);
+    }
+
+    #[Test]
     public function missing_user_resource_is_not_a_deleted_author(): void
     {
         $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
@@ -362,47 +399,79 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->assertSame(['bob', 'alice'], array_column(array_column($entry['comment'], 'author'), 'name'));
     }
 
-    #[Test]
-    public function a_missing_payload_body_is_rendered_with_visible_mentions(): void
+    public static function unavailableBodies(): array
     {
-        $this->extension('flarum-mentions');
-        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
-            foreach ($document->payload['apiDocument']->included as $resource) {
+        return ['missing body' => [false], 'render failed' => [true]];
+    }
+
+    #[Test]
+    #[DataProvider('unavailableBodies')]
+    public function an_unavailable_payload_body_is_omitted(bool $renderFailed): void
+    {
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) use ($renderFailed) {
+            $api = clone $document->payload['apiDocument'];
+            foreach ($api->included as $index => $resource) {
                 if ($resource->type === 'posts' && (int) $resource->id === 2) {
-                    unset($resource->attributes->contentHtml);
+                    $copy = clone $resource;
+                    $copy->attributes = clone $resource->attributes;
+                    if ($renderFailed) {
+                        $copy->attributes->renderFailed = true;
+                    } else {
+                        unset($copy->attributes->contentHtml);
+                    }
+                    $api->included[$index] = $copy;
                 }
             }
+            $document->payload['apiDocument'] = $api;
+
+            // Simulate the view's post list when the API withholds this body.
+            // It shares resources with the payload, so adjust the list independently.
+            $view = $document->content;
+            $view->with('posts', array_filter($view->getData()['posts'], fn ($post) => (int) $post->id !== 2));
         }, 10));
         $this->seedThread();
-        $this->database()->table('posts')->where('id', 2)->update([
-            'content' => '<r><p><POSTMENTION displayname="alice" id="3" number="3" discussionid="1">@"alice"#p3</POSTMENTION> The popular reply.</p></r>',
+
+        $html = $this->fetchForumHtml('/d/1-bake-bread');
+        $this->assertSame(1, preg_match('~<noscript id="flarum-content">(.*?)</noscript>~s', $html, $noscript));
+        $this->assertStringNotContainsString('The popular reply.', $noscript[1]);
+        $this->assertStringContainsString('Another reply.', $noscript[1]);
+        $entry = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertSame(['Another reply.'], array_column($entry['comment'] ?? [], 'text'));
+    }
+
+    #[Test]
+    public function a_meta_image_takes_precedence_over_the_opening_post_image(): void
+    {
+        $this->extension('fof-upload');
+        $this->seedThread();
+        $this->prepareDatabase(['seo_meta' => [[
+            'object_type' => 'discussions',
+            'object_id' => 1,
+            'open_graph_image' => 'https://example.com/admin.png',
+            'created_at' => Carbon::now(),
+            'updated_at' => Carbon::now(),
+        ]]]);
+        $this->database()->table('posts')->where('id', 1)->update([
+            'content' => '<r><p>The question.</p>'.$this->imagePreviewMarkup(
+                'https://example.com/op.png', 'https://example.com/op-thumb.webp', 'op.png'
+            ).'</r>',
         ]);
-        $this->database()->table('posts')->where('id', 3)->update(['is_private' => true]);
-        $this->database()->table('post_mentions_post')->insert(['post_id' => 2, 'mentions_post_id' => 3]);
 
-        $renders = [];
-        $this->app()->getContainer()->make(Formatter::class)->addRenderingCallback(function ($renderer, $context, $xml) use (&$renders) {
-            foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
-                if (($frame['class'] ?? '') === \FoF\Seo\Page\PageWindow::class && ($frame['function'] ?? '') === 'renderMissingBodies') {
-                    $renders[] = $context->id;
-                    break;
-                }
-            }
+        $html = $this->fetchForumHtml('/d/1-bake-bread');
+        $entry = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertSame('The question.', $entry['text'] ?? null);
+        $this->assertSame('https://example.com/admin.png', $entry['image'] ?? null);
 
-            return $xml;
-        });
+        $this->database()->table('seo_meta')->where('object_id', 1)->update(['open_graph_image' => null]);
         $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
-        $this->assertSame([2], $renders);
-        $this->assertCount(1, $entry['comment']);
-        $this->assertStringContainsString('The popular reply.', $entry['comment'][0]['text']);
-        $this->assertStringNotContainsString('alice', $entry['comment'][0]['text']);
+        $this->assertSame('https://example.com/op-thumb.webp', $entry['image'] ?? null);
     }
 
     #[Test]
     public function crawler_limit_caps_within_the_window(): void
     {
         $this->setting('seo_post_crawler_limit', '1');
-        $this->seedLongThread();
+        $this->seedThread(long: true);
 
         $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread?page=3'), 'DiscussionForumPosting');
         $this->assertSame(['Window post 41.'], array_column($entry['comment'] ?? [], 'text'));
@@ -418,7 +487,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     public function non_positive_limit_means_whole_window(string $limit): void
     {
         $this->setting('seo_post_crawler_limit', $limit);
-        $this->seedLongThread();
+        $this->seedThread(long: true);
 
         $this->assertWindow($this->fetchForumHtml('/d/1-bake-bread?page=3'), range(41, 60));
     }

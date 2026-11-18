@@ -32,7 +32,7 @@ required; Composer refuses older versions next to FoF SEO):
 
 See [Noindex, the sitemap and robots.txt](sitemap-and-robots.md#noindex-the-sitemap-and-robotstxt).
 
-### For developers: page driver constructors
+### For developers: page drivers
 
 If you extend one of FoF SEO's page drivers and override its constructor:
 
@@ -49,5 +49,15 @@ If you extend one of FoF SEO's page drivers and override its constructor:
 `DiscussionPage` and `DiscussionBestAnswerPage` also take
 `FoF\Seo\Page\DiscussionContext $context` immediately after `$authorSchema`.
 Pass it through when overriding the constructor. This internal service shares
-lookups between the drivers for a single request; `PageDriverInterface` and
-`DiscussionPage::buildForumPosting()` are unchanged.
+lookups between the drivers for a single request. Use
+`DiscussionContext::window()` to access the page's posts in place of the
+removed `DiscussionContext::firstPost()`.
+
+`DiscussionPage::buildForumPosting()` still accepts an optional `$replies`
+collection. It now filters replies within the current page window and
+crawler limit. Replies outside the window are dropped. With a custom
+discussion view, no replies are emitted.
+
+`LoadsMentionRelations::mentionRelations()` now takes a
+`Flarum\User\User` in place of the previous boolean. `PageWindow` now calls it on
+behalf of the page drivers.

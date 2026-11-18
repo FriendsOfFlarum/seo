@@ -14,6 +14,7 @@ namespace FoF\Seo\Page;
 use Flarum\Database\Eloquent\Collection;
 use Flarum\Discussion\Discussion;
 use Flarum\Extension\ExtensionManager;
+use Flarum\Foundation\ErrorHandling\LogReporter;
 use Flarum\Frontend\Document;
 use Flarum\Http\RequestUtil;
 use Flarum\Post\CommentPost;
@@ -59,6 +60,7 @@ final class PageWindow
     public function __construct(
         Discussion $discussion,
         private readonly ExtensionManager $extensionManager,
+        private readonly LogReporter $log,
         ?ServerRequestInterface $request,
     ) {
         $this->request = $request === null ? null : WeakReference::create($request);
@@ -79,7 +81,7 @@ final class PageWindow
             foreach ($api->included ?? [] as $resource) {
                 if (($resource->type ?? null) === 'posts' && isset($resource->id)) {
                     // Core puts primary posts before related posts in included.
-                    $this->posts[(int) $resource->id] ??= $resource->attributes ?? (object) [];
+                    $this->posts[(int) $resource->id] ??= $resource;
                 } elseif (($resource->type ?? null) === 'users' && isset($resource->id)) {
                     $this->users[(int) $resource->id] ??= $resource->attributes ?? (object) [];
                 }
@@ -102,13 +104,25 @@ final class PageWindow
 
             // Mirror core's pagination before applying the stricter markup policy.
             $rows = $discussion->posts()->whereVisibleTo($this->actor)
-                ->orderBy('number')->offset($offset)->limit(self::SIZE)
+                ->orderBy('number')->orderBy('posts.id')->offset($offset)->limit(self::SIZE)
                 ->get(['posts.id', 'posts.number', 'posts.type', 'posts.user_id', 'posts.created_at', 'posts.edited_at', 'posts.hidden_at', 'posts.is_private']);
 
             $this->window = $rows->filter(fn (Post $post) => $post instanceof CommentPost && self::eligible($post));
         }
 
         return $this->window;
+    }
+
+    private function payloadBody(Post $post): ?string
+    {
+        $resource = $this->posts[$post->id] ?? null;
+        $attributes = $resource->attributes ?? null;
+
+        return isset($resource->relationships->discussion)
+            && is_string($attributes->contentHtml ?? null)
+            && ($attributes->renderFailed ?? false) === false
+            ? $attributes->contentHtml
+            : null;
     }
 
     public function firstPost(Discussion $discussion): ?CommentPost
@@ -125,7 +139,9 @@ final class PageWindow
             return null;
         }
 
-        return $this->posts($discussion)->find($discussion->first_post_id);
+        $post = $this->posts($discussion)->find($discussion->first_post_id);
+
+        return $post !== null && $this->payloadBody($post) !== null ? $post : null;
     }
 
     /** @return Collection<int, CommentPost> */
@@ -135,7 +151,8 @@ final class PageWindow
             return new Collection();
         }
 
-        $replies = $this->posts($discussion)->reject(fn (CommentPost $post) => $post->id === $discussion->first_post_id);
+        $replies = $this->posts($discussion)->filter(fn (CommentPost $post) => $post->id !== $discussion->first_post_id
+            && $this->payloadBody($post) !== null);
 
         return $limit > 0 ? $replies->take($limit) : $replies;
     }
@@ -150,8 +167,12 @@ final class PageWindow
             return $this->loadPost($discussion, $id);
         }
 
-        return $this->posts($discussion)->find($id)
-            ?? ($this->page === 1 ? $this->loadPost($discussion, $id) : null);
+        $post = $this->posts($discussion)->find($id);
+        if ($post !== null) {
+            return $this->payloadBody($post) !== null ? $post : null;
+        }
+
+        return $this->firstPost($discussion) !== null ? $this->loadPost($discussion, $id) : null;
     }
 
     private function loadPost(Discussion $discussion, ?int $id): ?CommentPost
@@ -164,9 +185,6 @@ final class PageWindow
         if ($this->extensionManager->isEnabled('flarum-likes')) {
             $counts[] = 'likes';
         }
-        if ($this->extensionManager->isEnabled('fof-gamification')) {
-            $counts[] = 'upvotes';
-        }
 
         $post = $discussion->posts()->whereVisibleTo($this->actor)
             ->where('posts.id', $id)->withCount($counts)->first();
@@ -178,7 +196,7 @@ final class PageWindow
      * @param Collection<int, covariant Post> $replies
      * @param array<int, array<string, mixed>> $replyMedia
      */
-    public function prepare(Discussion $discussion, ?CommentPost $firstPost, Collection $replies, array $replyMedia = []): void
+    public function prepare(Discussion $discussion, ?CommentPost $firstPost, Collection $replies, array $replyMedia = [], bool $includeUpvotes = false): void
     {
         $this->media += $replyMedia;
         $posts = new Collection($replies->all());
@@ -186,7 +204,7 @@ final class PageWindow
             $posts->push($firstPost);
         }
 
-        $this->loadCounts($posts);
+        $this->loadCounts($posts, $includeUpvotes);
 
         $missingBodies = new Collection();
         foreach ($posts as $post) {
@@ -194,10 +212,10 @@ final class PageWindow
                 continue;
             }
 
-            $attributes = $this->posts[$post->id] ?? null;
-            if (is_string($attributes->contentHtml ?? null) && ($attributes->renderFailed ?? false) === false) {
-                $this->media[$post->id] = PostMedia::schemaFields($attributes->contentHtml);
-            } else {
+            $body = $this->payloadBody($post);
+            if ($body !== null) {
+                $this->media[$post->id] = PostMedia::schemaFields($body);
+            } elseif ($this->window?->find($post->id) === null) {
                 $this->media[$post->id] = [];
                 $missingBodies->push($post);
             }
@@ -259,11 +277,11 @@ final class PageWindow
     }
 
     /** @param Collection<int, Post> $posts */
-    private function loadCounts(Collection $posts): void
+    private function loadCounts(Collection $posts, bool $includeUpvotes): void
     {
         if ($this->extensionManager->isEnabled('flarum-likes')) {
             foreach ($posts as $post) {
-                $likes = $this->posts[$post->id]->likesCount ?? null;
+                $likes = $this->posts[$post->id]->attributes->likesCount ?? null;
                 if ($likes !== null) {
                     $post->setAttribute('likes_count', (int) $likes);
                 }
@@ -271,7 +289,7 @@ final class PageWindow
             $posts->filter(fn (Post $post) => $post->getAttribute('likes_count') === null)->loadCount('likes');
         }
 
-        if ($this->extensionManager->isEnabled('fof-gamification')) {
+        if ($includeUpvotes && $this->extensionManager->isEnabled('fof-gamification')) {
             $posts->filter(fn (Post $post) => $post->getAttribute('upvotes_count') === null)->loadCount('upvotes');
         }
     }
@@ -279,26 +297,20 @@ final class PageWindow
     /** @param Collection<int, CommentPost> $posts */
     private function renderMissingBodies(Discussion $discussion, Collection $posts): void
     {
-        $ids = $posts->reject(fn (CommentPost $post) => array_key_exists('content', $post->getAttributes()))->modelKeys();
-        $fullPosts = $ids === [] ? new Collection() : $discussion->posts()->whereVisibleTo($this->actor)->whereKey($ids)->get()->keyBy('id');
-        $renderable = new Collection();
+        $renderable = $posts->map(function (CommentPost $post) use ($discussion) {
+            $model = clone $post;
+            $model->setRelation('discussion', $discussion);
+            $model->setRelation('user', $this->loadedUsers[$model->user_id] ?? null);
 
-        foreach ($posts as $post) {
-            $model = in_array($post->id, $ids, true) ? $fullPosts->get($post->id) : $post;
-            if ($model instanceof CommentPost && self::eligible($model)) {
-                $model = clone $model;
-                $model->setRelation('discussion', $discussion);
-                $model->setRelation('user', $this->loadedUsers[$model->user_id] ?? null);
-                $renderable->push($model);
-            }
-        }
+            return $model;
+        });
 
         $renderable->load($this->mentionRelations($this->actor));
         foreach ($renderable as $post) {
             try {
                 $this->media[$post->id] = PostMedia::schemaFields($post->formatContent($this->request?->get()));
-            } catch (\Exception) {
-                $this->media[$post->id] = [];
+            } catch (\Exception $exception) {
+                $this->log->report($exception);
             }
         }
     }
