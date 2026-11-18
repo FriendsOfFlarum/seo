@@ -31,7 +31,9 @@ abstract class ForumHtmlTestCase extends TestCase
             $options['authenticatedAs'] = $authenticatedAs;
         }
 
-        $response = $this->send($this->request('GET', $path, $options));
+        $request = $this->request('GET', $path, $options);
+        parse_str($request->getUri()->getQuery(), $query);
+        $response = $this->send($request->withQueryParams($query));
 
         $this->assertSame(200, $response->getStatusCode(), "Expected 200 from {$path}");
         $this->assertStringStartsWith(

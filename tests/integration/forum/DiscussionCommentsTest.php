@@ -13,6 +13,9 @@ namespace FoF\Seo\Tests\integration\forum;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Extend;
+use Flarum\Formatter\Formatter;
+use Flarum\Frontend\Document;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
@@ -69,6 +72,71 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
                 ['id' => 3, 'discussion_id' => 1, 'number' => 3, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>Another reply.</p></t>', 'created_at' => Carbon::now()],
             ],
         ]);
+    }
+
+    private function seedLongThread(): void
+    {
+        $this->seedThread();
+        $this->database()->table('discussions')->where('id', 1)->update(['comment_count' => 63]);
+        $posts = [];
+        foreach (range(1, 63) as $number) {
+            $posts[] = [
+                'id' => $number,
+                'discussion_id' => 1,
+                'number' => $number,
+                'user_id' => 2,
+                'type' => 'comment',
+                'content' => "<t><p>Window post $number.</p></t>",
+                'created_at' => Carbon::now(),
+            ];
+        }
+        $this->database()->table('posts')->where('discussion_id', 1)->delete();
+        $this->database()->table('posts')->insert($posts);
+    }
+
+    public static function windows(): array
+    {
+        return [
+            'first' => ['?page=1', 2, 20],
+            'third' => ['?page=3', 41, 60],
+            'near forty' => ['/40', 31, 50],
+            'near overrides page' => ['/40?page=2', 31, 50],
+            'near three' => ['/3', 2, 20],
+            'last' => ['?page=4', 61, 63],
+            'out of range' => ['?page=99', 0, 0],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('windows')]
+    public function page_markup_matches_the_rendered_window(string $path, int $first, int $last): void
+    {
+        $this->extension('flarum-mentions');
+        $this->seedLongThread();
+        // The reply to #60 is included by the API on page 3.
+        $this->database()->table('post_mentions_post')->insert(['post_id' => 61, 'mentions_post_id' => 60]);
+
+        $html = $this->fetchForumHtml('/d/1-bake-bread'.$path);
+        if ($path === '?page=3') {
+            $this->assertStringContainsString('Window post 61.', $html);
+        }
+        $this->assertWindow($html, $first ? range($first, $last) : []);
+    }
+
+    private function assertWindow(string $html, array $expected): void
+    {
+        $this->assertSame(1, preg_match('~<noscript id="flarum-content">(.*?)</noscript>~s', $html, $noscript));
+        preg_match_all('~<article>.*?Window post (\d+)\..*?</article>~s', $noscript[1], $articles);
+        $visible = array_values(array_diff(array_map('intval', $articles[1]), [1]));
+        $this->assertSame($expected, $visible);
+
+        $schema = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertNotNull($schema);
+        $comments = array_column($schema['comment'] ?? [], 'url');
+        $this->assertSame(
+            array_map(fn (int $id) => "/d/1-bake-bread/$id#post-$id", $visible),
+            array_map(fn (string $url) => parse_url($url, PHP_URL_PATH).'#'.parse_url($url, PHP_URL_FRAGMENT), $comments)
+        );
     }
 
     #[Test]
@@ -166,12 +234,6 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     }
 
     /**
-     * The number of emitted Comment nodes is capped by the
-     * `seo_post_crawler_limit` setting, keeping the lowest-numbered replies
-     * (the order they appear on the page). Rendering every reply is the
-     * dominant page-load cost, so the cap bounds it.
-     */
-    /**
      * `author` is REQUIRED on a schema.org Comment. A reply by a deleted user
      * must still emit a "[deleted]" Person (with a name, no url) rather than
      * omitting `author` — omission is a critical error.
@@ -205,19 +267,160 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     }
 
     #[Test]
-    public function comment_count_is_capped_by_the_limit_setting(): void
+    public function event_posts_and_number_gaps_shift_the_window_like_core(): void
     {
-        // The seeded thread has two replies; a limit of 1 should emit only the
-        // first (lowest-numbered) reply, in the order it appears on the page.
-        $this->setting('seo_post_crawler_limit', '1');
+        $this->seedLongThread();
+        $this->database()->table('posts')->where('id', 5)->update([
+            'type' => 'discussionRenamed',
+            'content' => json_encode(['Old title', 'New title']),
+        ]);
+        $this->database()->table('posts')->where('id', 10)->delete();
+
+        $this->assertWindow($this->fetchForumHtml('/d/1-bake-bread?page=2'), range(22, 41));
+        $this->assertWindow($this->fetchForumHtml('/d/1-bake-bread/40'), range(31, 50));
+    }
+
+    #[Test]
+    public function later_page_references_the_op_without_body(): void
+    {
+        $this->extension('flarum-likes');
+        $this->seedLongThread();
+        $this->database()->table('posts')->where('id', 1)->update(['edited_at' => Carbon::now()->addDay()]);
+        $this->database()->table('post_likes')->insert(['post_id' => 1, 'user_id' => 3]);
+
+        $html = $this->fetchForumHtml('/d/1-bake-bread?page=3');
+        $posting = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertNotNull($posting);
+        foreach (['text', 'image', 'video', 'dateModified'] as $key) {
+            $this->assertArrayNotHasKey($key, $posting);
+        }
+        $this->assertSame('/d/1-bake-bread', parse_url($posting['url'], PHP_URL_PATH));
+        $this->assertSame(62, $posting['commentCount']);
+        $this->assertSame('alice', $posting['author']['name']);
+        $this->assertNotContains('https://schema.org/LikeAction', array_column($posting['interactionStatistic'], 'interactionType'));
+        $this->assertNull($this->findMetaByProperty($html, 'article:modified_time'));
+    }
+
+    public static function viewers(): array
+    {
+        return ['guest' => [null], 'admin' => [1]];
+    }
+
+    #[Test]
+    #[DataProvider('viewers')]
+    public function hidden_private_and_unapproved_posts_are_never_marked_up(?int $viewer): void
+    {
+        // Both pending approval and private-post integrations store is_private.
+        // Allow admins to see them so filtering before pagination is detectable.
+        $this->extend((new Extend\ModelVisibility(Post::class))->scope(function ($actor, $query) {
+            if ($actor->isAdmin()) {
+                $query->orWhereRaw('1 = 1');
+            }
+        }, 'viewPrivate'));
+        $this->seedLongThread();
+        $this->database()->table('posts')->whereIn('id', [3, 4])->update(['is_private' => true]);
+        $this->database()->table('posts')->where('id', 2)->update(['hidden_at' => Carbon::now()]);
+
+        $html = $this->fetchForumHtml('/d/1-bake-bread', $viewer);
+        if ($viewer !== null) {
+            $this->assertStringContainsString('Window post 4.', $html);
+        }
+        $posting = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertSame(
+            array_map(fn (int $id) => "Window post $id.", range(5, $viewer === null ? 23 : 20)),
+            array_column($posting['comment'], 'text')
+        );
+    }
+
+    #[Test]
+    public function replaced_discussion_content_emits_no_page_comments(): void
+    {
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
+            $document->content = '<p>Custom discussion body.</p>';
+        }, 10));
+        $this->seedThread();
+
+        $html = $this->fetchForumHtml('/d/1-bake-bread');
+        $this->assertStringContainsString('<p>Custom discussion body.</p>', $html);
+        $entry = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertSame('The question.', $entry['text'] ?? null);
+        $this->assertArrayNotHasKey('comment', $entry);
+    }
+
+    #[Test]
+    public function missing_user_resource_is_not_a_deleted_author(): void
+    {
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
+            $api = clone $document->payload['apiDocument'];
+            $api->included = array_values(array_filter($api->included, fn ($resource) => $resource->type !== 'users'));
+            $document->payload['apiDocument'] = $api;
+        }, 10));
         $this->seedThread();
 
         $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
+        $this->assertSame('alice', $entry['author']['name'] ?? null);
+        $this->assertSame(['bob', 'alice'], array_column(array_column($entry['comment'], 'author'), 'name'));
+    }
 
-        $comments = $entry['comment'] ?? null;
-        $this->assertIsArray($comments);
-        $this->assertCount(1, $comments);
-        $this->assertStringContainsString('The popular reply.', $comments[0]['text'] ?? '');
+    #[Test]
+    public function a_missing_payload_body_is_rendered_with_visible_mentions(): void
+    {
+        $this->extension('flarum-mentions');
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
+            foreach ($document->payload['apiDocument']->included as $resource) {
+                if ($resource->type === 'posts' && (int) $resource->id === 2) {
+                    unset($resource->attributes->contentHtml);
+                }
+            }
+        }, 10));
+        $this->seedThread();
+        $this->database()->table('posts')->where('id', 2)->update([
+            'content' => '<r><p><POSTMENTION displayname="alice" id="3" number="3" discussionid="1">@"alice"#p3</POSTMENTION> The popular reply.</p></r>',
+        ]);
+        $this->database()->table('posts')->where('id', 3)->update(['is_private' => true]);
+        $this->database()->table('post_mentions_post')->insert(['post_id' => 2, 'mentions_post_id' => 3]);
+
+        $renders = [];
+        $this->app()->getContainer()->make(Formatter::class)->addRenderingCallback(function ($renderer, $context, $xml) use (&$renders) {
+            foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+                if (($frame['class'] ?? '') === \FoF\Seo\Page\PageWindow::class && ($frame['function'] ?? '') === 'renderMissingBodies') {
+                    $renders[] = $context->id;
+                    break;
+                }
+            }
+
+            return $xml;
+        });
+        $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
+        $this->assertSame([2], $renders);
+        $this->assertCount(1, $entry['comment']);
+        $this->assertStringContainsString('The popular reply.', $entry['comment'][0]['text']);
+        $this->assertStringNotContainsString('alice', $entry['comment'][0]['text']);
+    }
+
+    #[Test]
+    public function crawler_limit_caps_within_the_window(): void
+    {
+        $this->setting('seo_post_crawler_limit', '1');
+        $this->seedLongThread();
+
+        $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread?page=3'), 'DiscussionForumPosting');
+        $this->assertSame(['Window post 41.'], array_column($entry['comment'] ?? [], 'text'));
+    }
+
+    public static function nonPositiveLimits(): array
+    {
+        return [['0'], ['-1']];
+    }
+
+    #[Test]
+    #[DataProvider('nonPositiveLimits')]
+    public function non_positive_limit_means_whole_window(string $limit): void
+    {
+        $this->setting('seo_post_crawler_limit', $limit);
+        $this->seedLongThread();
+
+        $this->assertWindow($this->fetchForumHtml('/d/1-bake-bread?page=3'), range(41, 60));
     }
 
     /**

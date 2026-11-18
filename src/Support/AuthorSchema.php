@@ -47,12 +47,28 @@ class AuthorSchema
             ];
         }
 
+        return $this->forProfile(
+            $user->getDisplayNameAttribute(),
+            $this->slugManager->forResource(User::class)->toSlug($user)
+        );
+    }
+
+    /** @return array<string, string> */
+    public function unknown(): array
+    {
         return [
             '@type' => 'Person',
-            'name'  => $user->getDisplayNameAttribute(),
-            'url'   => $this->url->to('forum')->route('user', [
-                'username' => $this->slugManager->forResource(User::class)->toSlug($user),
-            ]),
+            'name'  => $this->translator->trans('fof-seo.lib.unknown_author'),
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function forProfile(string $name, string $slug): array
+    {
+        return [
+            '@type' => 'Person',
+            'name'  => $name,
+            'url'   => $this->url->to('forum')->route('user', ['username' => $slug]),
         ];
     }
 }

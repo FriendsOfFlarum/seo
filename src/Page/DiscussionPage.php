@@ -28,14 +28,12 @@ use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\SeoProperties;
 use FoF\Seo\Support\AuthorSchema;
 use FoF\Seo\Support\PostDates;
-use FoF\Seo\Support\PostMedia;
 use Illuminate\Contracts\Events\Dispatcher;
 use Psr\Http\Message\ServerRequestInterface;
 
 class DiscussionPage implements PageDriverInterface
 {
     use DispatchEventsTrait;
-    use LoadsMentionRelations;
 
     protected Dispatcher $events;
 
@@ -64,17 +62,13 @@ class DiscussionPage implements PageDriverInterface
      * plus any images/videos found in the rendered HTML, and omit the comment
      * entirely when it has none of the three.
      *
-     * @param array<string, mixed>|null $media
+     * @param array<string, mixed> $media
+     * @param array<string, string> $author
      *
      * @return array<string, mixed>|null
      */
-    private function commentSchema(CommentPost $post, FlarumDiscussion $discussion, bool $enableLikes, bool $enableGamification, ?array $media = null): ?array
+    private function commentSchema(CommentPost $post, FlarumDiscussion $discussion, bool $showApproval, array $media, array $author): ?array
     {
-        // Render once and pull text/image/video from the same HTML so any
-        // extension's final URLs (e.g. fof/upload's image preview) are
-        // reflected. Google requires a Comment to specify at least one of them.
-        $media ??= PostMedia::schemaFields($post->formatContent());
-
         if ($media === []) {
             return null;
         }
@@ -94,25 +88,13 @@ class DiscussionPage implements PageDriverInterface
             $comment['dateModified'] = $dateModified;
         }
 
-        // `author` is required on a Comment; AuthorSchema yields a "[deleted]"
-        // Person for a removed user rather than omitting it.
-        $comment['author'] = $this->authorSchema->forUser($post->user);
+        $comment['author'] = $author;
 
-        if ($enableLikes || $enableGamification) {
-            $count = 0;
-
-            if ($enableLikes) {
-                $count += (int) $post->getAttribute('likes_count');
-            }
-
-            if ($enableGamification) {
-                $count += (int) $post->getAttribute('upvotes_count');
-            }
-
+        if ($showApproval) {
             $comment['interactionStatistic'] = [
                 '@type'                => 'InteractionCounter',
                 'interactionType'      => 'https://schema.org/LikeAction',
-                'userInteractionCount' => $count,
+                'userInteractionCount' => $this->approvalCount($post),
             ];
         }
 
@@ -157,11 +139,10 @@ class DiscussionPage implements PageDriverInterface
     /**
      * Reuse the normal posting schema for unanswered Q&A discussions. Reply
      * media already inspected by the Q&A driver avoids a second render/query.
-     * Supplied replies must have authors and mention relations loaded, plus
-     * likes/upvotes counts when those integrations are enabled.
+     * Supplied replies are restricted to the current window and crawler limit.
      *
-     * @param Collection<int, Post>|null       $replies
-     * @param array<int, array<string, mixed>> $replyMedia
+     * @param Collection<int, covariant Post>|null $replies
+     * @param array<int, array<string, mixed>>     $replyMedia
      */
     public function buildForumPosting(FlarumDiscussion $discussion, SeoProperties $properties, ?Collection $replies = null, array $replyMedia = []): void
     {
@@ -211,10 +192,23 @@ class DiscussionPage implements PageDriverInterface
             $properties->setSchemaJson('datePublished', $discussion->created_at->toIso8601String());
         }
 
-        // `dateModified` is when the opening post (the posting itself) was
-        // edited, not the last reply; omitted when it never was. This replaces
-        // the stored SEO row's time from generateTagsFromMetaData().
-        $this->setFirstPostModified($discussion, $properties);
+        $window = $this->context->window($discussion);
+        $crawl = $this->settingsRepositoryInterface->get('seo_post_crawler', 0) == 1;
+        $limit = (int) $this->settingsRepositoryInterface->get('seo_post_crawler_limit', 100);
+        $pageReplies = $crawl ? $window->replies($discussion, $limit) : new Collection();
+        if ($replies !== null) {
+            $pageReplies = $pageReplies->whereIn('id', $replies->modelKeys());
+        }
+
+        $firstPost = $window->firstPost($discussion);
+        $window->prepare($discussion, $firstPost, $pageReplies, $replyMedia);
+        $dateModified = $firstPost === null ? null : PostDates::modified($firstPost);
+
+        if ($dateModified === null) {
+            $properties->removeSchemaJson('dateModified');
+        } else {
+            $properties->setSchemaJson('dateModified', $dateModified);
+        }
 
         $replyCount = max(0, $discussion->comment_count - 1);
         $properties->setSchemaJson('commentCount', $replyCount);
@@ -236,86 +230,44 @@ class DiscussionPage implements PageDriverInterface
             ];
         }
 
-        $firstPost = $this->context->firstPost($discussion, $enableLikes, $enableGamification);
-
-        if ($firstPost instanceof CommentPost) {
-            // Full post text for the `text` property. Render to HTML first so
-            // render-time transforms (mentions -> display names, links) resolve,
-            // then decode entities and strip tags for clean plain text.
-            $text = trim(html_entity_decode(strip_tags($firstPost->formatContent()), ENT_QUOTES | ENT_HTML5));
-
-            if ($text !== '') {
-                $properties->setSchemaJson('text', $text);
+        $showApproval = $enableLikes || $enableGamification;
+        if ($firstPost === null) {
+            foreach (['text', 'image', 'video', 'description'] as $field) {
+                $properties->removeSchemaJson($field);
+            }
+        } else {
+            foreach ($window->media($firstPost) as $field => $value) {
+                $properties->setSchemaJson($field, $value);
             }
 
-            // Like/upvote count as a LikeAction interaction. Combines flarum/likes
-            // and fof/gamification upvotes when either (or both) is enabled.
-            if ($enableLikes || $enableGamification) {
+            if ($showApproval) {
                 $interactionStatistic[] = [
                     '@type'                => 'InteractionCounter',
                     'interactionType'      => 'https://schema.org/LikeAction',
-                    'userInteractionCount' => $this->approvalCount($firstPost, $enableLikes, $enableGamification),
+                    'userInteractionCount' => $this->approvalCount($firstPost),
                 ];
             }
         }
 
         $properties->setSchemaJson('interactionStatistic', $interactionStatistic);
 
-        // Expose replies as schema.org Comment nodes (each with its like/upvote
-        // count) when post crawling is enabled. This restores the per-reply
-        // approval signal search engines use to surface standout replies (GH #130),
-        // using the standards-compliant DiscussionForumPosting > comment structure.
-        if ($this->settingsRepositoryInterface->get('seo_post_crawler', 0) == 1) {
-            if ($replies === null) {
-                $countRelations = [];
+        $comments = $pageReplies
+            ->map(fn (CommentPost $post) => $this->commentSchema(
+                $post,
+                $discussion,
+                $showApproval,
+                $window->media($post),
+                $window->author($this->authorSchema, $post->user_id)
+            ))
+            ->filter()
+            ->values()
+            ->all();
 
-                if ($enableLikes) {
-                    $countRelations[] = 'likes';
-                }
-
-                if ($enableGamification) {
-                    $countRelations[] = 'upvotes';
-                }
-
-                // Cap the number of replies rendered into the comment[] block.
-                // Rendering each reply (formatContent) is the dominant page-load
-                // cost, so bound it; a value <= 0 disables the cap entirely.
-                $limit = (int) $this->settingsRepositoryInterface->get('seo_post_crawler_limit', 100);
-
-                // `comments()` leaves out deleted and private posts, which readers
-                // can't see either.
-                $query = $discussion->comments()
-                    ->where('number', '>', 1)
-                    ->with(['user', ...$this->mentionRelations($tagsEnabled)])
-                    ->withCount($countRelations)
-                    ->orderBy('number');
-
-                if ($limit > 0) {
-                    $query->limit($limit);
-                }
-
-                /** @var Collection<int, Post> $replies */
-                $replies = $query->get();
-            }
-
-            $comments = $replies
-                ->filter(fn (Post $post) => $post instanceof CommentPost)
-                // commentSchema() returns null for a reply with no text/image —
-                // such a comment node would be invalid, so drop it entirely.
-                ->map(fn (CommentPost $post) => $this->commentSchema($post, $discussion, $enableLikes, $enableGamification, $replyMedia[$post->id] ?? null))
-                ->filter()
-                ->values()
-                ->toArray();
-
-            if (count($comments) > 0) {
-                $properties->setSchemaJson('comment', $comments);
-            }
+        if ($comments !== []) {
+            $properties->setSchemaJson('comment', $comments);
         }
 
-        // author: https://schema.org/author typeof: https://schema.org/Person.
-        // REQUIRED on DiscussionForumPosting — a deleted starter still yields a
-        // "[deleted]" Person (no url) rather than omitting the field.
-        $properties->setSchemaJson('author', $this->authorSchema->forUser($discussion->user));
+        $properties->setSchemaJson('author', $window->author($this->authorSchema, $discussion->user_id));
 
         // Breadcrumb: Home › Tags › {primary lineage} › {discussion title}. Each
         // distinct primary-tag lineage produces its own trail; secondary tags
@@ -330,39 +282,8 @@ class DiscussionPage implements PageDriverInterface
         }
     }
 
-    /**
-     * Set or remove the page's `dateModified` (and so `article:modified_time`)
-     * from the opening post's own edit time.
-     */
-    private function setFirstPostModified(FlarumDiscussion $discussion, SeoProperties $properties): void
+    private function approvalCount(Post $post): int
     {
-        $firstPost = $discussion->firstPost;
-        $dateModified = $firstPost instanceof Post ? PostDates::modified($firstPost) : null;
-
-        if ($dateModified !== null) {
-            $properties->setSchemaJson('dateModified', $dateModified);
-        } else {
-            $properties->removeSchemaJson('dateModified');
-        }
-    }
-
-    /**
-     * Total community approval for a single post: flarum/likes likes plus
-     * fof/gamification upvotes (downvotes excluded), for whichever is enabled.
-     */
-    private function approvalCount(Post $post, bool $enableLikes, bool $enableGamification): int
-    {
-        $count = 0;
-
-        if ($enableLikes) {
-            $count += (int) ($post->getAttribute('likes_count') ?? $post->likes()->count());
-        }
-
-        if ($enableGamification) {
-            // Positive gamification votes only (mirrors its `upvotes` relation).
-            $count += (int) ($post->getAttribute('upvotes_count') ?? $post->votes()->where('value', '>', 0)->count());
-        }
-
-        return $count;
+        return (int) $post->getAttribute('likes_count') + (int) $post->getAttribute('upvotes_count');
     }
 }

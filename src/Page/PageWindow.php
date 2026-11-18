@@ -1,0 +1,311 @@
+<?php
+
+/*
+ * This file is part of fof/seo.
+ *
+ * Copyright (c) FriendsOfFlarum.
+ *
+ * For the full copyright and license information, please view the LICENSE.md
+ * file that was distributed with this source code.
+ */
+
+namespace FoF\Seo\Page;
+
+use Flarum\Database\Eloquent\Collection;
+use Flarum\Discussion\Discussion;
+use Flarum\Extension\ExtensionManager;
+use Flarum\Frontend\Document;
+use Flarum\Http\RequestUtil;
+use Flarum\Post\CommentPost;
+use Flarum\Post\Post;
+use Flarum\User\Guest;
+use Flarum\User\User;
+use FoF\Seo\Support\AuthorSchema;
+use FoF\Seo\Support\PostMedia;
+use Illuminate\Contracts\View\View;
+use Psr\Http\Message\ServerRequestInterface;
+use WeakReference;
+
+/** @internal */
+final class PageWindow
+{
+    use LoadsMentionRelations;
+
+    private const SIZE = 20;
+
+    private readonly User $actor;
+    private readonly int $near;
+    private readonly int $page;
+    private readonly bool $supported;
+    /** @var WeakReference<ServerRequestInterface>|null */
+    private readonly ?WeakReference $request;
+    private CommentPost|null|false $firstPost = false;
+
+    /** @var array<int, object> */
+    private array $posts = [];
+
+    /** @var array<int, object> */
+    private array $users = [];
+
+    /** @var Collection<int, CommentPost>|null */
+    private ?Collection $window = null;
+
+    /** @var array<int, User|null> */
+    private array $loadedUsers = [];
+
+    /** @var array<int, array<string, mixed>> */
+    private array $media = [];
+
+    public function __construct(
+        Discussion $discussion,
+        private readonly ExtensionManager $extensionManager,
+        ?ServerRequestInterface $request,
+    ) {
+        $this->request = $request === null ? null : WeakReference::create($request);
+        $query = $request?->getQueryParams() ?? [];
+        $this->actor = $request === null ? new Guest() : RequestUtil::getActor($request);
+        $this->near = (int) ($query['near'] ?? 0);
+        $this->page = max(1, (int) ($query['page'] ?? 0), 1 + intdiv($this->near, self::SIZE));
+
+        $document = $request?->getAttribute('fofSeoDocument');
+        $api = $document instanceof Document ? ($document->payload['apiDocument'] ?? null) : null;
+        $this->supported = $document instanceof Document
+            && $document->content instanceof View
+            && $document->content->name() === 'flarum.forum::frontend.content.discussion'
+            && ($api->data->type ?? null) === 'discussions'
+            && (string) ($api->data->id ?? '') === (string) $discussion->id;
+
+        if ($this->supported) {
+            foreach ($api->included ?? [] as $resource) {
+                if (($resource->type ?? null) === 'posts' && isset($resource->id)) {
+                    // Core puts primary posts before related posts in included.
+                    $this->posts[(int) $resource->id] ??= $resource->attributes ?? (object) [];
+                } elseif (($resource->type ?? null) === 'users' && isset($resource->id)) {
+                    $this->users[(int) $resource->id] ??= $resource->attributes ?? (object) [];
+                }
+            }
+        }
+    }
+
+    public static function eligible(Post $post): bool
+    {
+        return $post->type === 'comment' && $post->hidden_at === null && !$post->is_private;
+    }
+
+    /** @return Collection<int, CommentPost> */
+    private function posts(Discussion $discussion): Collection
+    {
+        if ($this->window === null) {
+            $offset = $this->near > 1
+                ? max(0, $discussion->posts()->whereVisibleTo($this->actor)->where('number', '<=', $this->near)->count() - intdiv(self::SIZE, 2))
+                : ($this->page - 1) * self::SIZE;
+
+            // Mirror core's pagination before applying the stricter markup policy.
+            $rows = $discussion->posts()->whereVisibleTo($this->actor)
+                ->orderBy('number')->offset($offset)->limit(self::SIZE)
+                ->get(['posts.id', 'posts.number', 'posts.type', 'posts.user_id', 'posts.created_at', 'posts.edited_at', 'posts.hidden_at', 'posts.is_private']);
+
+            $this->window = $rows->filter(fn (Post $post) => $post instanceof CommentPost && self::eligible($post));
+        }
+
+        return $this->window;
+    }
+
+    public function firstPost(Discussion $discussion): ?CommentPost
+    {
+        if (!$this->supported) {
+            if ($this->firstPost === false) {
+                $this->firstPost = $this->loadPost($discussion, $discussion->first_post_id);
+            }
+
+            return $this->firstPost;
+        }
+
+        if ($this->window === null && $this->near <= 1 && $this->page > 1) {
+            return null;
+        }
+
+        return $this->posts($discussion)->find($discussion->first_post_id);
+    }
+
+    /** @return Collection<int, CommentPost> */
+    public function replies(Discussion $discussion, int $limit): Collection
+    {
+        if (!$this->supported) {
+            return new Collection();
+        }
+
+        $replies = $this->posts($discussion)->reject(fn (CommentPost $post) => $post->id === $discussion->first_post_id);
+
+        return $limit > 0 ? $replies->take($limit) : $replies;
+    }
+
+    public function acceptedAnswer(Discussion $discussion, ?int $id): ?CommentPost
+    {
+        if ($id === null || $id === $discussion->first_post_id) {
+            return null;
+        }
+
+        if (!$this->supported) {
+            return $this->loadPost($discussion, $id);
+        }
+
+        return $this->posts($discussion)->find($id)
+            ?? ($this->page === 1 ? $this->loadPost($discussion, $id) : null);
+    }
+
+    private function loadPost(Discussion $discussion, ?int $id): ?CommentPost
+    {
+        if ($id === null) {
+            return null;
+        }
+
+        $counts = [];
+        if ($this->extensionManager->isEnabled('flarum-likes')) {
+            $counts[] = 'likes';
+        }
+        if ($this->extensionManager->isEnabled('fof-gamification')) {
+            $counts[] = 'upvotes';
+        }
+
+        $post = $discussion->posts()->whereVisibleTo($this->actor)
+            ->where('posts.id', $id)->withCount($counts)->first();
+
+        return $post instanceof CommentPost && self::eligible($post) ? $post : null;
+    }
+
+    /**
+     * @param Collection<int, covariant Post> $replies
+     * @param array<int, array<string, mixed>> $replyMedia
+     */
+    public function prepare(Discussion $discussion, ?CommentPost $firstPost, Collection $replies, array $replyMedia = []): void
+    {
+        $this->media += $replyMedia;
+        $posts = new Collection($replies->all());
+        if ($firstPost !== null) {
+            $posts->push($firstPost);
+        }
+
+        $this->loadCounts($posts);
+
+        $missingBodies = new Collection();
+        foreach ($posts as $post) {
+            if (!$post instanceof CommentPost || !self::eligible($post) || isset($this->media[$post->id])) {
+                continue;
+            }
+
+            $attributes = $this->posts[$post->id] ?? null;
+            if (is_string($attributes->contentHtml ?? null) && ($attributes->renderFailed ?? false) === false) {
+                $this->media[$post->id] = PostMedia::schemaFields($attributes->contentHtml);
+            } else {
+                $this->media[$post->id] = [];
+                $missingBodies->push($post);
+            }
+        }
+
+        $this->loadAuthors(array_merge([$discussion->user_id], $replies->pluck('user_id')->all()), $missingBodies->pluck('user_id')->all());
+        $this->renderMissingBodies($discussion, $missingBodies);
+    }
+
+    /**
+     * @param array<int|null> $ids
+     * @param array<int|null> $renderAuthors
+     */
+    private function loadAuthors(array $ids, array $renderAuthors): void
+    {
+        $missing = [];
+        foreach ($ids as $id) {
+            if ($id !== null && $this->userAttributes($id) === null && !array_key_exists($id, $this->loadedUsers)) {
+                $missing[] = $id;
+            }
+        }
+
+        foreach ($renderAuthors as $id) {
+            if ($id !== null && !array_key_exists($id, $this->loadedUsers)) {
+                $missing[] = $id;
+            }
+        }
+
+        if ($missing !== []) {
+            $users = User::query()->whereVisibleTo($this->actor)->findMany(array_unique($missing))->keyBy('id');
+            foreach ($missing as $id) {
+                $this->loadedUsers[$id] = $users->get($id);
+            }
+        }
+    }
+
+    private function userAttributes(int $id): ?object
+    {
+        $attributes = $this->users[$id] ?? null;
+
+        return is_string($attributes->displayName ?? null) && is_string($attributes->slug ?? null) ? $attributes : null;
+    }
+
+    /** @return array<string, string> */
+    public function author(AuthorSchema $schema, ?int $id): array
+    {
+        if ($id === null) {
+            return $schema->forUser(null);
+        }
+
+        $attributes = $this->userAttributes($id);
+        if ($attributes !== null) {
+            return $schema->forProfile($attributes->displayName, $attributes->slug);
+        }
+
+        $user = $this->loadedUsers[$id] ?? null;
+
+        return $user === null ? $schema->unknown() : $schema->forUser($user);
+    }
+
+    /** @param Collection<int, Post> $posts */
+    private function loadCounts(Collection $posts): void
+    {
+        if ($this->extensionManager->isEnabled('flarum-likes')) {
+            foreach ($posts as $post) {
+                $likes = $this->posts[$post->id]->likesCount ?? null;
+                if ($likes !== null) {
+                    $post->setAttribute('likes_count', (int) $likes);
+                }
+            }
+            $posts->filter(fn (Post $post) => $post->getAttribute('likes_count') === null)->loadCount('likes');
+        }
+
+        if ($this->extensionManager->isEnabled('fof-gamification')) {
+            $posts->filter(fn (Post $post) => $post->getAttribute('upvotes_count') === null)->loadCount('upvotes');
+        }
+    }
+
+    /** @param Collection<int, CommentPost> $posts */
+    private function renderMissingBodies(Discussion $discussion, Collection $posts): void
+    {
+        $ids = $posts->reject(fn (CommentPost $post) => array_key_exists('content', $post->getAttributes()))->modelKeys();
+        $fullPosts = $ids === [] ? new Collection() : $discussion->posts()->whereVisibleTo($this->actor)->whereKey($ids)->get()->keyBy('id');
+        $renderable = new Collection();
+
+        foreach ($posts as $post) {
+            $model = in_array($post->id, $ids, true) ? $fullPosts->get($post->id) : $post;
+            if ($model instanceof CommentPost && self::eligible($model)) {
+                $model = clone $model;
+                $model->setRelation('discussion', $discussion);
+                $model->setRelation('user', $this->loadedUsers[$model->user_id] ?? null);
+                $renderable->push($model);
+            }
+        }
+
+        $renderable->load($this->mentionRelations($this->actor));
+        foreach ($renderable as $post) {
+            try {
+                $this->media[$post->id] = PostMedia::schemaFields($post->formatContent($this->request?->get()));
+            } catch (\Exception) {
+                $this->media[$post->id] = [];
+            }
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function media(Post $post): array
+    {
+        return $this->media[$post->id] ?? [];
+    }
+}

@@ -27,12 +27,12 @@ fof-seo:
       crawl_post:
         title: Post crawl settings
         intro: <b>Read this dialog carefully.</b> This function will only be executed on a page refresh on a discussion. You can always change this option later.
-        mode_main_title: Only index the main post (default)
-        mode_main_help: Search engine will only show the main post in the search results. It won't affect loading speed when you navigate to it via forum links.
-        mode_all_title: Index all posts in a discussion (setting enabled)
-        mode_all_help: Search engines will understand the discussions and are even able to show some relevant posts underneath the search results. When you have the extension ''<a>best answer</a>'' installed and enabled on your forum, it will mark the discussion as 'answered' on the search results and redirect the user to that specific post. Each reply is also exposed with its like and upvote counts, so search engines can identify the most helpful answers even without the best answer extension. <b>However, depending on your server settings, this can be heavier</b>. It may cost some performance, so it depends on how fast your server is to enable this feature.
+        mode_main_title: Opening post markup (default)
+        mode_main_help: Includes the opening post where it is shown. With Best Answer enabled, the accepted answer is also included where it appears.
+        mode_all_title: Include replies in discussion markup
+        mode_all_help: Adds the replies shown on each discussion page to its structured data, including their like and upvote counts when available. A positive crawler limit caps replies per page. A limit of zero or less includes the whole page.
         question: Do you want to enable this feature?
-        switch_label: "Crawl all posts (it's slower on page refresh, but search results will be better)"
+        switch_label: Include replies shown on each page
 
       dofollow:
         title: Do-follow list
@@ -201,6 +201,9 @@ fof-seo:
             label: Review your SEO settings every two months. Next review needed on {date}
             reason: It is time to re-review your SEO settings.
             button: Ok! I reviewed them!
+
+  lib:
+    unknown_author: Unknown author
 
   forum:
     profile_title: "Profile of {username}"

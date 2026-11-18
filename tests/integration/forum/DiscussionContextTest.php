@@ -13,6 +13,7 @@ namespace FoF\Seo\Tests\integration\forum;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Formatter\Formatter;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use FoF\Seo\Tests\integration\ForumHtmlTestCase;
@@ -25,30 +26,35 @@ class DiscussionContextTest extends ForumHtmlTestCase
     public static function cases(): array
     {
         return [
-            'plain off'                 => [false, false, true, true, true, false, 6],
-            'page 3'                    => [true, false, true, true, true, false, 8, true, false, false, '/d/1-topic?page=3'],
-            'near'                      => [true, false, true, true, true, false, 8, true, false, false, '/d/1-topic/2'],
-            'plain on'                  => [true, false, true, true, true, false, 8],
-            'qa off'                    => [false, true, true, true, true, false, 8],
-            'qa on'                     => [true, true, true, true, true, false, 8],
-            'unanswered off'            => [false, true, true, true, true, false, 6, false],
-            'unanswered on'             => [true, true, true, true, true, false, 8, false],
-            'without tags'              => [false, false, false, true, false, false, 4],
-            'without likes'             => [false, false, true, false, true, false, 6],
-            'without best answer'       => [false, false, true, true, false, false, 6],
-            'child qa'                  => [false, true, true, true, true, false, 8, true, true],
+            'plain off'                 => [false, false, true, true, true, false, 5],
+            'page 3'                    => [true, false, true, true, true, false, 5, true, false, false, '/d/1-topic?page=3'],
+            'near'                      => [true, false, true, true, true, false, 6, true, false, false, '/d/1-topic/2'],
+            'plain on'                  => [true, false, true, true, true, false, 5],
+            'qa off'                    => [false, true, true, true, true, false, 5],
+            'qa on'                     => [true, true, true, true, true, false, 5],
+            'unanswered off'            => [false, true, true, true, true, false, 5, false],
+            'unanswered on'             => [true, true, true, true, true, false, 5, false],
+            'without tags'              => [false, false, false, true, false, false, 3],
+            'without likes'             => [false, false, true, false, true, false, 5],
+            'without best answer'       => [false, false, true, true, false, false, 5],
+            'child qa'                  => [false, true, true, true, true, false, 5, true, true],
             'replacement off'           => [false, true, true, true, true, false, 2, false, false, true],
-            'replacement on'            => [true, true, true, true, true, false, 4, false, false, true],
-            'preloaded op'              => [false, false, true, true, true, false, 5, true, false, false, '/d/1-topic', true],
-            'preloaded qa op'           => [false, true, true, true, true, false, 7, true, false, false, '/d/1-topic', true],
-            'preloaded gamification op' => [false, false, true, true, true, true, 6, true, false, false, '/d/1-topic', true],
+            'replacement on'            => [true, true, true, true, true, false, 3, false, false, true],
+            'preloaded op'              => [false, false, true, true, true, false, 4, true, false, false, '/d/1-topic', true],
+            'preloaded qa op'           => [false, true, true, true, true, false, 4, true, false, false, '/d/1-topic', true],
+            'preloaded gamification op' => [false, false, true, true, true, true, 5, true, false, false, '/d/1-topic', true],
             'gamification'              => [false, false, true, true, true, true, 6],
+            'long page 1 with gamification' => [true, false, true, true, true, true, 6, true, false, false, '/d/1-topic', false, true],
+            'long page 3 with gamification' => [true, false, true, true, true, true, 6, true, false, false, '/d/1-topic?page=3', false, true],
+            'long near with gamification'   => [true, false, true, true, true, true, 7, true, false, false, '/d/1-topic/40', false, true],
+            'long page 3 without integrations' => [true, false, false, false, false, false, 3, true, false, false, '/d/1-topic?page=3', false, true],
+            'long page 3 crawl off' => [false, false, false, false, false, false, 2, true, false, false, '/d/1-topic?page=3', false, true],
         ];
     }
 
     #[Test]
     #[DataProvider('cases')]
-    public function discussion_page_statements_and_output(bool $crawl, bool $qna, bool $tags, bool $likes, bool $best, bool $gamification, int $expected, bool $answer = true, bool $child = false, bool $replacement = false, string $path = '/d/1-topic', bool $preload = false): void
+    public function discussion_page_statements_and_output(bool $crawl, bool $qna, bool $tags, bool $likes, bool $best, bool $gamification, int $expected, bool $answer = true, bool $child = false, bool $replacement = false, string $path = '/d/1-topic', bool $preload = false, bool $long = false): void
     {
         $this->extension('fof-seo');
         foreach (['flarum-tags' => $tags, 'flarum-likes' => $likes, 'fof-best-answer' => $best, 'fof-gamification' => $gamification] as $id => $enabled) {
@@ -97,6 +103,13 @@ class DiscussionContextTest extends ForumHtmlTestCase
         if ($gamification) {
             $data['post_votes'] = [['post_id' => 1, 'user_id' => 1, 'value' => 1], ['post_id' => 2, 'user_id' => 1, 'value' => -1]];
         }
+        if ($long) {
+            $data[Discussion::class][0]['comment_count'] = 62;
+            $data[Discussion::class][0]['last_post_id'] = 62;
+            foreach (range(3, 62) as $id) {
+                $data[Post::class][] = ['id' => $id, 'discussion_id' => 1, 'number' => $id, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Reply body.</p></t>', 'created_at' => $now];
+            }
+        }
         $this->prepareDatabase($data);
         // Attribute statements by their live call stack, rather than SQL shape:
         // the API's seoMeta linkage queries are outside these page-driver pins.
@@ -109,6 +122,17 @@ class DiscussionContextTest extends ForumHtmlTestCase
                 }
             }
         });
+        $renders = [];
+        $this->app()->getContainer()->make(Formatter::class)->addRenderingCallback(function ($renderer, $context, $xml) use (&$renders) {
+            foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+                if (($frame['class'] ?? '') === \FoF\Seo\Listeners\PageListener::class && ($frame['function'] ?? '') === 'determine') {
+                    $renders[] = $context->id;
+                    break;
+                }
+            }
+
+            return $xml;
+        });
         parse_str(parse_url($path, PHP_URL_QUERY) ?? '', $query);
         $response = $this->send($this->request('GET', $path)->withQueryParams($query));
         $html = (string) $response->getBody();
@@ -120,13 +144,16 @@ class DiscussionContextTest extends ForumHtmlTestCase
         // The key follows the boolean arguments above; no auto-update on test runs.
         $key .= $path === '/d/1-topic?page=3' ? '-page3' : '';
         $fixture = __DIR__.'/fixtures/discussion-context-'.$key.'.html';
-        $this->assertSame(file_get_contents($fixture), $output);
         $grammar = $this->database()->getQueryGrammar();
         $discussionSelect = 'select * from '.$grammar->wrapTable('discussions');
         $tagId = $grammar->wrap('tags.id').' = ?';
         $this->assertCount($preload ? 0 : 1, array_filter($queries, fn ($sql) => str_starts_with($sql, $discussionSelect)), 'Discussion resolved once by SEO');
         $this->assertCount(0, array_filter($queries, fn ($sql) => str_contains($sql, $tagId) && !str_contains($sql, 'discussion_tag')), 'No parent lazy loads');
         $this->assertCount($expected, $queries, implode("\n", $queries));
+        $this->assertSame([], $renders, 'SEO reuses the post bodies already rendered by core.');
+        if (!$long) {
+            $this->assertSame(file_get_contents($fixture), $output);
+        }
     }
 }
 

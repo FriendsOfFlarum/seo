@@ -779,17 +779,23 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     #[Test]
-    public function a_deleted_accepted_answer_is_not_emitted(): void
+    #[DataProvider('acceptedAnswerViewers')]
+    public function hidden_accepted_answer_is_not_emitted(?int $viewer): void
     {
         $this->setting('seo_post_crawler', '1');
 
         $this->seedQnaWithAnswers(1, 'answers', 2);
         $this->database()->table('posts')->where('id', 102)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
 
-        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity'] ?? [];
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers', $viewer), 'QAPage')['mainEntity'] ?? [];
 
         $this->assertArrayNotHasKey('acceptedAnswer', $question);
         $this->assertStringNotContainsString('Answer 1.', (string) json_encode($question));
+    }
+
+    public static function acceptedAnswerViewers(): array
+    {
+        return ['guest' => [null], 'admin' => [1]];
     }
 
     /**
@@ -898,7 +904,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
      * the richest result for Q&A threads without enabling full post crawling.
      */
     #[Test]
-    public function qa_discussion_with_accepted_answer_emits_qapage_even_with_crawler_off(): void
+    public function crawler_off_keeps_214_behaviour_on_page_one(): void
     {
         // seo_post_crawler defaults to off.
         $this->seedQnaDiscussion(); // best_answer_post_id => 2
@@ -942,6 +948,62 @@ class BestAnswerPageTest extends ForumHtmlTestCase
             $this->findSchemaEntry($html, 'DiscussionForumPosting'),
             'Without an accepted answer the discussion falls back to DiscussionForumPosting.'
         );
+    }
+
+    #[Test]
+    #[DataProvider('crawlerStates')]
+    public function accepted_answer_on_its_own_page_and_page_one_only(bool $crawler): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', $crawler ? '1' : '0');
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+
+        foreach (['', '?page=3', '?page=2'] as $suffix) {
+            $html = $this->fetchForumHtml('/d/1-long'.$suffix);
+            $question = $this->findSchemaEntry($html, 'QAPage')['mainEntity'] ?? null;
+            if ($suffix === '?page=2') {
+                $this->assertArrayNotHasKey('acceptedAnswer', $question ?? []);
+                if (!$crawler) {
+                    $this->assertNull($question);
+                    $this->assertNotNull($this->findSchemaEntry($html, 'DiscussionForumPosting'));
+                }
+            } else {
+                $this->assertSame('Answer 44.', $question['acceptedAnswer']['text'] ?? null);
+                $this->assertSame(45, $question['answerCount']);
+                $this->assertSame($suffix === '' ? 'Question?' : null, $question['text'] ?? null);
+            }
+        }
+    }
+
+    #[Test]
+    public function page_without_answers_falls_back_to_forum_posting(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaWithAnswers(1, 'long', 25);
+        $this->database()->table('posts')->where('number', '>', 20)->update(['content' => '<t></t>']);
+
+        $html = $this->fetchForumHtml('/d/1-long?page=2');
+        $posting = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertNotNull($posting);
+        $this->assertArrayNotHasKey('text', $posting);
+        $this->assertArrayNotHasKey('comment', $posting);
+        $this->assertSame(25, $posting['commentCount']);
+    }
+
+    #[Test]
+    #[DataProvider('crawlerStates')]
+    public function out_of_range_page_falls_back(bool $crawler): void
+    {
+        $this->setting('seo_post_crawler', $crawler ? '1' : '0');
+        $this->seedQnaDiscussion();
+
+        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread?page=99');
+        $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
+        $posting = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertNotNull($posting);
+        $this->assertArrayNotHasKey('comment', $posting);
+        $this->assertArrayNotHasKey('text', $posting);
     }
 
     #[Test]

@@ -12,10 +12,10 @@
 namespace FoF\Seo\Page;
 
 use Flarum\Discussion\Discussion;
+use Flarum\Extension\ExtensionManager;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
 use Flarum\Http\UrlGenerator;
-use Flarum\Post\Post;
 use FoF\Seo\Breadcrumb\TagBreadcrumb;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Psr\Http\Message\ServerRequestInterface;
@@ -30,17 +30,23 @@ class DiscussionContext
     /** @var WeakMap<Discussion, TagBreadcrumb> */
     private WeakMap $breadcrumbs;
 
+    /** @var WeakMap<Discussion, PageWindow> */
+    private WeakMap $windows;
+
     public function __construct(
         private readonly SlugManager $slugs,
         private readonly UrlGenerator $url,
+        private readonly ExtensionManager $extensions,
     ) {
         $this->discussions = new WeakMap();
         $this->breadcrumbs = new WeakMap();
+        $this->windows = new WeakMap();
     }
 
     public function resolve(ServerRequestInterface $request): ?Discussion
     {
-        if (!isset($this->discussions[$request])) {
+        $key = $request->getAttribute('fofSeoOriginalRequest', $request);
+        if (!isset($this->discussions[$key])) {
             $slug = $request->getQueryParams()['id'] ?? null;
             $discussion = false;
 
@@ -53,10 +59,15 @@ class DiscussionContext
                 }
             }
 
-            $this->discussions[$request] = $discussion;
+            $this->discussions[$key] = $discussion;
         }
 
-        return $this->discussions[$request] ?: null;
+        $discussion = $this->discussions[$key];
+        if ($discussion !== false && $request->getAttribute('fofSeoDocument') !== null) {
+            $this->windows[$discussion] ??= new PageWindow($discussion, $this->extensions, $request);
+        }
+
+        return $discussion ?: null;
     }
 
     public function breadcrumb(Discussion $discussion): TagBreadcrumb
@@ -64,19 +75,8 @@ class DiscussionContext
         return $this->breadcrumbs[$discussion] ??= new TagBreadcrumb($this->url);
     }
 
-    public function firstPost(Discussion $discussion, bool $likes, bool $gamification): ?Post
+    public function window(Discussion $discussion): PageWindow
     {
-        if (!$discussion->relationLoaded('firstPost')) {
-            $counts = [];
-            if ($likes) {
-                $counts[] = 'likes';
-            }
-            if ($gamification) {
-                $counts[] = 'upvotes';
-            }
-            $discussion->setRelation('firstPost', $discussion->firstPost()->withCount($counts)->first());
-        }
-
-        return $discussion->firstPost;
+        return $this->windows[$discussion] ??= new PageWindow($discussion, $this->extensions, null);
     }
 }
