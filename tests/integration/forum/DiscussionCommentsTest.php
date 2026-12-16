@@ -64,7 +64,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     private function uploadedImage(string $name): array
     {
         return [
-            'id' => 1, 'actor_id' => 2, 'uuid' => self::UPLOAD_UUID, 'base_name' => "{$name}.png", 'path' => "{$name}.png", 'thumbnail_path' => "{$name}-thumb.webp",
+            'id'  => 1, 'actor_id' => 2, 'uuid' => self::UPLOAD_UUID, 'base_name' => "{$name}.png", 'path' => "{$name}.png", 'thumbnail_path' => "{$name}-thumb.webp",
             'url' => "http://localhost/assets/files/{$name}.png", 'type' => 'image/png', 'size' => 1, 'upload_method' => 'local', 'created_at' => Carbon::now(),
         ];
     }
