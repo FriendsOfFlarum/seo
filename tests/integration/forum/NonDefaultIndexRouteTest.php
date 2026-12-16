@@ -11,6 +11,8 @@
 
 namespace FoF\Seo\Tests\integration\forum;
 
+use Carbon\Carbon;
+use Flarum\Discussion\Discussion;
 use FoF\Seo\Tests\integration\ForumHtmlTestCase;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -44,6 +46,13 @@ class NonDefaultIndexRouteTest extends ForumHtmlTestCase
     #[Test]
     public function paginated_all_discussions_page_is_canonical_to_its_own_page(): void
     {
+        // Core answers 404 past the last page, so there has to be a second one.
+        $this->prepareDatabase([
+            Discussion::class => array_map(fn (int $id) => [
+                'id' => $id, 'title' => "Topic {$id}", 'slug' => "topic-{$id}", 'user_id' => 1, 'comment_count' => 1, 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(),
+            ], range(1, 21)),
+        ]);
+
         // Core's Index reads the page from parsed query params, which a bare
         // path string doesn't populate on a test request.
         $response = $this->send($this->request('GET', '/all')->withQueryParams(['page' => '2']));
