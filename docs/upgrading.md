@@ -54,7 +54,9 @@ lookups between the drivers for a single request.
 `DiscussionPage::buildForumPosting()` still accepts an optional `$replies`
 collection. It now filters replies within the current page window and
 crawler limit. Replies outside the window are dropped. With a custom
-discussion view, no replies are emitted.
+discussion view, no replies are emitted. Pass it the discussion returned by
+`$this->context->resolve($request)`: one loaded another way isn't tied to the
+page, so it gets no replies.
 
 `DiscussionPage` and `DiscussionBestAnswerPage` no longer use the
 `LoadsMentionRelations` trait, so a subclass that called

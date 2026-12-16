@@ -242,9 +242,8 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     }
 
     /**
-     * `author` is REQUIRED on a schema.org Comment. A reply by a deleted user
-     * must still emit a "[deleted]" Person (with a name, no url) rather than
-     * omitting `author` — omission is a critical error.
+     * `author` is required on a schema.org Comment, so a reply whose account
+     * can't be found still names one. "[deleted]" is only for a post without a user id.
      */
     #[Test]
     public function comment_by_deleted_user_still_has_a_named_author(): void
@@ -270,7 +269,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->assertSame('Comment', $comment['@type'] ?? null);
         // author present: a Person with a name, no url.
         $this->assertSame('Person', $comment['author']['@type'] ?? null);
-        $this->assertNotEmpty($comment['author']['name'] ?? null);
+        $this->assertSame('Unknown author', $comment['author']['name'] ?? null);
         $this->assertArrayNotHasKey('url', $comment['author']);
     }
 
@@ -295,11 +294,12 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->seedThread(long: true);
         $this->database()->table('posts')->where('id', 1)->update(['edited_at' => Carbon::now()->addDay()]);
         $this->database()->table('post_likes')->insert(['post_id' => 1, 'user_id' => 3]);
+        $this->prepareDatabase(['seo_meta' => [['object_type' => 'discussions', 'object_id' => 1, 'title' => 'Bread', 'description' => 'Excerpt', 'open_graph_image' => 'https://example.com/a.png', 'created_at' => Carbon::now(), 'updated_at' => Carbon::now()]]]);
 
         $html = $this->fetchForumHtml('/d/1-bake-bread?page=3');
         $posting = $this->findSchemaEntry($html, 'DiscussionForumPosting');
         $this->assertNotNull($posting);
-        foreach (['text', 'image', 'video', 'dateModified'] as $key) {
+        foreach (['text', 'image', 'video', 'description', 'dateModified'] as $key) {
             $this->assertArrayNotHasKey($key, $posting);
         }
         $this->assertSame('/d/1-bake-bread', parse_url($posting['url'], PHP_URL_PATH));
@@ -340,10 +340,22 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         );
     }
 
+    #[Test]
+    #[DataProvider('viewers')]
+    public function a_hidden_opening_post_is_never_marked_up(?int $viewer): void
+    {
+        $this->seedThread();
+        $this->database()->table('posts')->where('id', 1)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+
+        $posting = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread', $viewer), 'DiscussionForumPosting');
+        $this->assertNotNull($posting);
+        $this->assertStringNotContainsString('The question.', (string) json_encode($posting));
+        $this->assertSame(['The popular reply.', 'Another reply.'], array_column($posting['comment'] ?? [], 'text'));
+    }
+
     /**
      * Another content callback can ask for the window before fof/seo has the
-     * page's document. That early window is a guest fallback; once the document
-     * is known it must be replaced, or the page's replies are lost.
+     * page's document, which stores a guest window.
      */
     #[Test]
     public function an_early_window_lookup_does_not_hide_the_page_comments(): void
@@ -379,7 +391,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $failure = new \RuntimeException('Cannot render the opening post.');
         $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) use ($failure) {
             $document->content = '<p>Custom discussion body.</p>';
-            // Core has finished building its payload. Fail the SEO model render.
+            // Core has finished building its payload.
             $this->app()->getContainer()->make(Formatter::class)->addRenderingCallback(function () use ($failure) {
                 throw $failure;
             });

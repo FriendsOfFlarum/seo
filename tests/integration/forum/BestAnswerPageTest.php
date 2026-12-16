@@ -728,11 +728,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * Answers on the page take their bodies from core's payload, so fof/seo
-     * renders none of them; this guards that building the markup over answers
-     * with mentions adds no per-answer queries. Every answer here mentions the
-     * same user, so a per-answer lookup would repeat a value; counted directly,
-     * as the harness would only warn about it.
+     * Counted directly: the harness would only warn about repeated queries.
      */
     #[Test]
     public function answers_with_mentions_do_not_look_them_up_per_answer(): void
@@ -805,6 +801,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     #[DataProvider('acceptedAnswerViewers')]
     public function hidden_accepted_answer_is_not_emitted(?int $viewer): void
     {
+        $this->extension('flarum-likes');
         $this->setting('seo_post_crawler', '1');
 
         $this->seedQnaWithAnswers(1, 'answers', 2);
@@ -812,6 +809,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
 
         $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers', $viewer), 'QAPage')['mainEntity'] ?? [];
 
+        $this->assertSame(['Answer 2.'], array_column($question['suggestedAnswer'] ?? [], 'text'));
         $this->assertArrayNotHasKey('acceptedAnswer', $question);
         $this->assertStringNotContainsString('Answer 1.', (string) json_encode($question));
     }
@@ -927,7 +925,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
      * the richest result for Q&A threads without enabling full post crawling.
      */
     #[Test]
-    public function crawler_off_keeps_214_behaviour_on_page_one(): void
+    public function qa_discussion_with_accepted_answer_emits_qapage_even_with_crawler_off(): void
     {
         // seo_post_crawler defaults to off.
         $this->seedQnaDiscussion(); // best_answer_post_id => 2
@@ -980,6 +978,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->extension('flarum-likes', 'flarum-mentions');
         $this->setting('seo_post_crawler', $crawler ? '1' : '0');
         $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+        $this->prepareDatabase(['seo_meta' => [['object_type' => 'discussions', 'object_id' => 1, 'title' => 'Long', 'description' => 'Excerpt', 'open_graph_image' => 'https://example.com/a.png', 'created_at' => Carbon::now(), 'updated_at' => Carbon::now()]]]);
 
         foreach (['', '?page=3', '?page=2'] as $suffix) {
             $html = $this->fetchForumHtml('/d/1-long'.$suffix);
@@ -994,6 +993,9 @@ class BestAnswerPageTest extends ForumHtmlTestCase
                 $this->assertSame('Answer 44.', $question['acceptedAnswer']['text'] ?? null);
                 $this->assertSame(45, $question['answerCount']);
                 $this->assertSame($suffix === '' ? 'Question?' : null, $question['text'] ?? null);
+                foreach (['description', 'image'] as $field) {
+                    $this->assertSame($suffix === '', isset($this->findSchemaEntry($html, 'QAPage')[$field]), $field);
+                }
             }
         }
     }
@@ -1018,13 +1020,12 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     /**
      * When the discussion view is replaced, fof/seo renders the accepted answer
      * itself, so its mentions must be looked up as the viewer: a guest must not
-     * learn who wrote a post in a discussion they can't see. (On core's own view
-     * the body comes from the page's payload, which core renders.)
+     * learn who wrote a post in a discussion they can't see.
      */
     #[Test]
     public function a_rendered_accepted_answer_looks_up_mentions_as_the_viewer(): void
     {
-        $this->extension('flarum-mentions');
+        $this->extension('flarum-likes', 'flarum-mentions');
         $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
             $document->content = '<p>Custom discussion body.</p>';
         }, 10));

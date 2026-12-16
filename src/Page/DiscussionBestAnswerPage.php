@@ -128,9 +128,7 @@ class DiscussionBestAnswerPage implements PageDriverInterface
                 $generatedPost['dateModified'] = $dateModified;
             }
 
-            // `author` is recommended on an Answer; AuthorSchema yields a
-            // "[deleted]" Person for a removed user (with a name, so the
-            // `author.name` requirement is met) rather than omitting it.
+            // Always set: an author without an account still gets a name.
             $generatedPost['author'] = $window->author($this->authorSchema, $post->user_id);
 
             // Upvote/like count
@@ -245,8 +243,7 @@ class DiscussionBestAnswerPage implements PageDriverInterface
 
         $mainEntity += $questionMedia;
 
-        // `author` is required on the Question; AuthorSchema yields a
-        // "[deleted]" Person for a removed starter rather than omitting it.
+        // Required on the Question, so set even when the starter has no account.
         $mainEntity['author'] = $window->author($this->authorSchema, $discussion->user_id);
 
         // Upvotes on the question itself (the first post), when likes are available.

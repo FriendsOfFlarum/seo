@@ -60,9 +60,7 @@ return [
       ->command(Console\FixSvgSocialImagesCommand::class),
 
     (new Extend\Settings())
-      // Cap how many replies are emitted as schema.org Comment nodes when the
-      // post crawler is enabled. Rendering each reply is the dominant cost on
-      // page load, so bound it; Google only needs the comments shown on the page.
+      // Caps the replies marked up per page when the post crawler is enabled.
       ->default('seo_post_crawler_limit', 100)
       // The admin page counts a setting with no value as an unsaved change.
       ->default('forum_keywords', '')
