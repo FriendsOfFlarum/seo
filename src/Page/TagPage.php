@@ -100,7 +100,7 @@ class TagPage implements PageDriverInterface
 
         // Breadcrumb: Home › Tags › {ancestors} › {this tag}. The tag itself is
         // the current page, so it has no url.
-        $tagBreadcrumb = new TagBreadcrumb($this->urlGenerator);
+        $tagBreadcrumb = new TagBreadcrumb($this->urlGenerator, $this->slugManager);
         $tagBreadcrumb->pushAncestorsOf($properties->breadcrumb(), $tag);
         $properties->breadcrumb()->push(new Crumb($tag->name));
 

@@ -97,6 +97,12 @@ class DiscussionContextTest extends ForumHtmlTestCase
         if ($gamification) {
             $data['post_votes'] = [['post_id' => 1, 'user_id' => 1, 'value' => 1], ['post_id' => 2, 'user_id' => 1, 'value' => -1]];
         }
+        if ($path === '/d/1-topic?page=3') {
+            // Core answers 404 past the last page. Event posts fill the pages without adding replies.
+            foreach (range(3, 41) as $number) {
+                $data[Post::class][] = ['id' => $number, 'discussion_id' => 1, 'number' => $number, 'user_id' => 1, 'type' => 'discussionRenamed', 'content' => '["Old","Topic"]', 'created_at' => $now];
+            }
+        }
         $this->prepareDatabase($data);
         // Attribute statements by their live call stack, rather than SQL shape:
         // the API's seoMeta linkage queries are outside these page-driver pins.

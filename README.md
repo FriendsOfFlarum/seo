@@ -63,7 +63,7 @@ Methods used:
 - `inLanguage` on every page
 - Schema.org structured data:
   - [WebPage](https://schema.org/WebPage) + [WebSite](https://schema.org/WebSite) `SearchAction`
-  - [DiscussionForumPosting](https://schema.org/DiscussionForumPosting) — with `headline`, `text`, comment/like/view [interactionStatistic](https://schema.org/interactionStatistic)s, and (with post crawling on) per-reply `comment` nodes carrying like/upvote counts
+  - [DiscussionForumPosting](https://schema.org/DiscussionForumPosting) — with `headline`, `text`, `isPartOf` (its primary tag), comment/like/view [interactionStatistic](https://schema.org/interactionStatistic)s, and (with post crawling on) per-reply `comment` nodes carrying like/upvote counts
   - [QAPage](https://schema.org/QAPage) for Q&A discussions (with `fof/best-answer`)
   - [CollectionPage](https://schema.org/CollectionPage) — with an `ItemList` of the tag's discussions
   - [ProfilePage](https://schema.org/ProfilePage) — with a rich `Person` (identity + activity stats)

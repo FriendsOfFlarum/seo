@@ -61,7 +61,7 @@ class DiscussionContext
 
     public function breadcrumb(Discussion $discussion): TagBreadcrumb
     {
-        return $this->breadcrumbs[$discussion] ??= new TagBreadcrumb($this->url);
+        return $this->breadcrumbs[$discussion] ??= new TagBreadcrumb($this->url, $this->slugs);
     }
 
     public function firstPost(Discussion $discussion, bool $likes, bool $gamification): ?Post

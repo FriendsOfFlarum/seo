@@ -362,6 +362,144 @@ class BreadcrumbTest extends ForumHtmlTestCase
         $this->assertArrayNotHasKey('item', $items[1]);
     }
 
+    // ----- isPartOf (the primary tag the posting belongs to) ------------
+
+    /**
+     * @param list<array<string, mixed>> $tags
+     * @param list<int>                  $tagIds
+     *
+     * @return array<string, mixed>|null the DiscussionForumPosting's isPartOf
+     */
+    private function isPartOfFor(array $tags, array $tagIds): ?array
+    {
+        $this->extension('flarum-tags');
+
+        $this->prepareDatabase([
+            Tag::class        => $tags,
+            Discussion::class => [
+                ['id' => 1, 'title' => 'Q', 'slug' => 'q', 'user_id' => 1, 'first_post_id' => 1, 'comment_count' => 1, 'created_at' => Carbon::now()],
+            ],
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'number' => 1, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Body.</p></t>', 'created_at' => Carbon::now()],
+            ],
+            'discussion_tag' => array_map(fn (int $id) => ['discussion_id' => 1, 'tag_id' => $id], $tagIds),
+        ]);
+
+        $posting = $this->findSchemaEntry($this->fetchForumHtml('/d/1-q'), 'DiscussionForumPosting');
+        $this->assertNotNull($posting);
+
+        return $posting['isPartOf'] ?? null;
+    }
+
+    #[Test]
+    public function is_part_of_names_the_deepest_primary_tag(): void
+    {
+        $isPartOf = $this->isPartOfFor([
+            ['id' => 1, 'name' => 'Support', 'slug' => 'support', 'description' => null, 'color' => '#000', 'position' => 0, 'is_restricted' => false, 'is_hidden' => false, 'is_primary' => true],
+            ['id' => 2, 'name' => 'Installation', 'slug' => 'installation', 'description' => null, 'color' => '#000', 'position' => 0, 'parent_id' => 1, 'is_restricted' => false, 'is_hidden' => false, 'is_primary' => true],
+        ], [1, 2]);
+
+        $this->assertSame(
+            ['@type' => 'CollectionPage', 'name' => 'Installation', 'url' => 'http://localhost/t/installation'],
+            $isPartOf
+        );
+    }
+
+    #[Test]
+    public function is_part_of_follows_the_first_breadcrumb_trail_with_two_primary_tags(): void
+    {
+        $this->extension('flarum-tags');
+
+        $this->prepareDatabase([
+            Tag::class => [
+                ['id' => 1, 'name' => 'Support', 'slug' => 'support', 'description' => null, 'color' => '#000', 'position' => 0, 'is_restricted' => false, 'is_hidden' => false, 'is_primary' => true],
+                ['id' => 2, 'name' => 'Bugs', 'slug' => 'bugs', 'description' => null, 'color' => '#000', 'position' => 1, 'is_restricted' => false, 'is_hidden' => false, 'is_primary' => true],
+            ],
+            Discussion::class => [
+                ['id' => 1, 'title' => 'Q', 'slug' => 'q', 'user_id' => 1, 'first_post_id' => 1, 'comment_count' => 1, 'created_at' => Carbon::now()],
+            ],
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'number' => 1, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Body.</p></t>', 'created_at' => Carbon::now()],
+            ],
+            'discussion_tag' => [
+                ['discussion_id' => 1, 'tag_id' => 1],
+                ['discussion_id' => 1, 'tag_id' => 2],
+            ],
+        ]);
+
+        $html = $this->fetchForumHtml('/d/1-q');
+
+        // The first BreadcrumbList is the primary trail; isPartOf is its leaf.
+        $firstTrail = array_column($this->findSchemaEntry($html, 'BreadcrumbList')['itemListElement'], 'name');
+        $isPartOf = $this->findSchemaEntry($html, 'DiscussionForumPosting')['isPartOf'] ?? null;
+
+        $this->assertNotNull($isPartOf);
+        $this->assertSame($firstTrail[count($firstTrail) - 2], $isPartOf['name']);
+    }
+
+    #[Test]
+    public function is_part_of_prefers_the_primary_tag_listed_first_on_the_forum(): void
+    {
+        // Tag 1 sorts after tag 2 (position 1 vs 0), whatever order the
+        // discussion_tag rows come back in.
+        $isPartOf = $this->isPartOfFor([
+            ['id' => 1, 'name' => 'Support', 'slug' => 'support', 'description' => null, 'color' => '#000', 'position' => 1, 'is_restricted' => false, 'is_hidden' => false, 'is_primary' => true],
+            ['id' => 2, 'name' => 'Bugs', 'slug' => 'bugs', 'description' => null, 'color' => '#000', 'position' => 0, 'is_restricted' => false, 'is_hidden' => false, 'is_primary' => true],
+        ], [1, 2]);
+
+        $this->assertSame('Bugs', $isPartOf['name'] ?? null);
+    }
+
+    #[Test]
+    public function tag_urls_follow_the_configured_tag_slug_driver(): void
+    {
+        $this->setting('slug_driver_Flarum\\Tags\\Tag', 'id_with_slug');
+
+        $isPartOf = $this->isPartOfFor([
+            ['id' => 1, 'name' => 'Support', 'slug' => 'support', 'description' => null, 'color' => '#000', 'position' => 0, 'is_restricted' => false, 'is_hidden' => false, 'is_primary' => true],
+            ['id' => 2, 'name' => 'Installation', 'slug' => 'installation', 'description' => null, 'color' => '#000', 'position' => 0, 'parent_id' => 1, 'is_restricted' => false, 'is_hidden' => false, 'is_primary' => true],
+        ], [2]);
+
+        // The same URL the tag page itself uses, so /t/2-installation resolves.
+        $this->assertSame('http://localhost/t/2-installation', $isPartOf['url'] ?? null);
+
+        $items = $this->findSchemaEntry($this->fetchForumHtml('/d/1-q'), 'BreadcrumbList')['itemListElement'];
+        $this->assertSame('http://localhost/t/1-support', $items[1]['item']['url'] ?? null);
+        $this->assertSame('http://localhost/t/2-installation', $items[2]['item']['url'] ?? null);
+    }
+
+    #[Test]
+    public function a_secondary_only_discussion_has_no_is_part_of(): void
+    {
+        $this->assertNull($this->isPartOfFor([
+            ['id' => 1, 'name' => 'Announcements', 'slug' => 'announcements', 'description' => null, 'color' => '#000', 'position' => null, 'is_restricted' => false, 'is_hidden' => false, 'is_primary' => false],
+        ], [1]));
+    }
+
+    #[Test]
+    public function an_untagged_discussion_has_no_is_part_of(): void
+    {
+        $this->assertNull($this->isPartOfFor([], []));
+    }
+
+    #[Test]
+    public function without_flarum_tags_there_is_no_is_part_of(): void
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 1, 'title' => 'Q', 'slug' => 'q', 'user_id' => 1, 'first_post_id' => 1, 'comment_count' => 1, 'created_at' => Carbon::now()],
+            ],
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'number' => 1, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Body.</p></t>', 'created_at' => Carbon::now()],
+            ],
+        ]);
+
+        $posting = $this->findSchemaEntry($this->fetchForumHtml('/d/1-q'), 'DiscussionForumPosting');
+
+        $this->assertNotNull($posting);
+        $this->assertArrayNotHasKey('isPartOf', $posting);
+    }
+
     // ----- Extensible event ----------------------------------------------
 
     #[Test]
