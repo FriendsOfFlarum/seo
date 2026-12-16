@@ -46,17 +46,33 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->setting('seo_post_crawler', '1');
     }
 
+    private const UPLOAD_UUID = '00000000-0000-0000-0000-000000000000';
+
     /**
      * The stored TextFormatter XML fof/upload produces for an uploaded image,
      * which its image-preview formatter renders to an `<img src={thumbnail}>`.
      */
-    private function imagePreviewMarkup(string $url, string $thumbnailUrl, string $alt): string
+    private function imagePreviewMarkup(string $name): string
     {
-        $uuid = '00000000-0000-0000-0000-000000000000';
+        $url = "http://localhost/assets/files/{$name}.png";
+        $thumbnailUrl = "http://localhost/assets/files/{$name}-thumb.webp";
 
-        return '<p><UPL-IMAGE-PREVIEW alt="'.$alt.'" thumbnail_url="'.$thumbnailUrl.'" url="'.$url.'" uuid="'.$uuid.'">'
-            .'[upl-image-preview uuid='.$uuid.' url='.$url.' alt='.$alt.' thumbnail_url='.$thumbnailUrl.']'
+        return '<p><UPL-IMAGE-PREVIEW alt="'.$name.'.png" thumbnail_url="'.$thumbnailUrl.'" url="'.$url.'" uuid="'.self::UPLOAD_UUID.'">'
+            .'[upl-image-preview uuid='.self::UPLOAD_UUID.' url='.$url.' alt='.$name.'.png thumbnail_url='.$thumbnailUrl.']'
             .'</UPL-IMAGE-PREVIEW></p>';
+    }
+
+    /**
+     * The upload itself: fof/upload renders no image for a uuid without a file.
+     *
+     * @return array<string, mixed>
+     */
+    private function uploadedImage(string $name): array
+    {
+        return [
+            'id' => 1, 'actor_id' => 2, 'uuid' => self::UPLOAD_UUID, 'base_name' => "{$name}.png", 'path' => "{$name}.png", 'thumbnail_path' => "{$name}-thumb.webp",
+            'url' => "http://localhost/assets/files/{$name}.png", 'type' => 'image/png', 'size' => 1, 'upload_method' => 'local', 'created_at' => Carbon::now(),
+        ];
     }
 
     private function seedThread(bool $long = false): void
@@ -92,11 +108,10 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         return [
             'first' => ['?page=1', 2, 20],
             'third' => ['?page=3', 41, 60],
-            'near forty' => ['/40', 31, 50],
-            'near overrides page' => ['/40?page=2', 31, 50],
-            'near three' => ['/3', 2, 20],
+            'post link to the last post of a page' => ['/40', 21, 40],
+            'post link overrides page' => ['/45?page=1', 41, 60],
+            'post link on page one' => ['/3', 2, 20],
             'last' => ['?page=4', 61, 63],
-            'out of range' => ['?page=99', 0, 0],
         ];
     }
 
@@ -113,23 +128,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         if ($path === '?page=3') {
             $this->assertStringContainsString('Window post 61.', $html);
         }
-        $this->assertWindow($html, $first ? range($first, $last) : []);
-    }
-
-    #[Test]
-    public function the_window_query_uses_post_id_to_break_number_ties(): void
-    {
-        $this->seedThread(long: true);
-
-        $queries = $this->queriesDuring(fn () => $this->assertWindow(
-            $this->fetchForumHtml('/d/1-bake-bread?page=3'),
-            range(41, 60)
-        ));
-        $grammar = $this->database()->getQueryGrammar();
-        $order = 'order by '.$grammar->wrap('number').' asc, '.$grammar->wrap('posts.id').' asc';
-        $windowSelect = 'select '.$grammar->wrap('posts.id').', '.$grammar->wrap('posts.number');
-        $this->assertCount(1, array_filter($queries, fn (string $sql) => str_starts_with($sql, $windowSelect)
-            && str_contains($sql, $order)));
+        $this->assertWindow($html, range($first, $last));
     }
 
     private function assertWindow(string $html, array $expected): void
@@ -286,7 +285,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->database()->table('posts')->where('id', 10)->delete();
 
         $this->assertWindow($this->fetchForumHtml('/d/1-bake-bread?page=2'), range(22, 41));
-        $this->assertWindow($this->fetchForumHtml('/d/1-bake-bread/40'), range(31, 50));
+        $this->assertWindow($this->fetchForumHtml('/d/1-bake-bread/43'), range(42, 61));
     }
 
     #[Test]
@@ -470,11 +469,9 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
             'open_graph_image' => 'https://example.com/admin.png',
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now(),
-        ]]]);
+        ]], 'fof_upload_files' => [$this->uploadedImage('op')]]);
         $this->database()->table('posts')->where('id', 1)->update([
-            'content' => '<r><p>The question.</p>'.$this->imagePreviewMarkup(
-                'https://example.com/op.png', 'https://example.com/op-thumb.webp', 'op.png'
-            ).'</r>',
+            'content' => '<r><p>The question.</p>'.$this->imagePreviewMarkup('op').'</r>',
         ]);
 
         $html = $this->fetchForumHtml('/d/1-bake-bread');
@@ -484,7 +481,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
 
         $this->database()->table('seo_meta')->where('object_id', 1)->update(['open_graph_image' => null]);
         $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
-        $this->assertSame('https://example.com/op-thumb.webp', $entry['image'] ?? null);
+        $this->assertSame('http://localhost/assets/files/op-thumb.webp', $entry['image'] ?? null);
     }
 
     #[Test]
@@ -574,8 +571,9 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
             Post::class => [
                 ['id' => 1, 'discussion_id' => 1, 'number' => 1, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>The question.</p></t>', 'created_at' => Carbon::now()],
                 // Reply that is only an uploaded image, no caption.
-                ['id' => 2, 'discussion_id' => 1, 'number' => 2, 'user_id' => 2, 'type' => 'comment', 'content' => '<r>'.$this->imagePreviewMarkup('https://example.com/bread.png', 'https://example.com/bread-thumb.webp', 'bread.png').'</r>', 'created_at' => Carbon::now()],
+                ['id' => 2, 'discussion_id' => 1, 'number' => 2, 'user_id' => 2, 'type' => 'comment', 'content' => '<r>'.$this->imagePreviewMarkup('bread').'</r>', 'created_at' => Carbon::now()],
             ],
+            'fof_upload_files' => [$this->uploadedImage('bread')],
         ]);
 
         $comment = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting')['comment'][0] ?? null;
@@ -585,7 +583,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         // No empty `text` field.
         $this->assertArrayNotHasKey('text', $comment);
         // The rendered image (the thumbnail src fof/upload emits) is present.
-        $this->assertSame('https://example.com/bread-thumb.webp', $comment['image'] ?? null);
+        $this->assertSame('http://localhost/assets/files/bread-thumb.webp', $comment['image'] ?? null);
     }
 
     /**
@@ -606,15 +604,16 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
             ],
             Post::class => [
                 ['id' => 1, 'discussion_id' => 1, 'number' => 1, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>The question.</p></t>', 'created_at' => Carbon::now()],
-                ['id' => 2, 'discussion_id' => 1, 'number' => 2, 'user_id' => 2, 'type' => 'comment', 'content' => '<r><p>Here is my loaf</p>'.$this->imagePreviewMarkup('https://example.com/loaf.png', 'https://example.com/loaf-thumb.webp', 'loaf.png').'</r>', 'created_at' => Carbon::now()],
+                ['id' => 2, 'discussion_id' => 1, 'number' => 2, 'user_id' => 2, 'type' => 'comment', 'content' => '<r><p>Here is my loaf</p>'.$this->imagePreviewMarkup('loaf').'</r>', 'created_at' => Carbon::now()],
             ],
+            'fof_upload_files' => [$this->uploadedImage('loaf')],
         ]);
 
         $comment = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting')['comment'][0] ?? null;
 
         $this->assertIsArray($comment);
         $this->assertStringContainsString('Here is my loaf', $comment['text'] ?? '');
-        $this->assertSame('https://example.com/loaf-thumb.webp', $comment['image'] ?? null);
+        $this->assertSame('http://localhost/assets/files/loaf-thumb.webp', $comment['image'] ?? null);
     }
 
     /**

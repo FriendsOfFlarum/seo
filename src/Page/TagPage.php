@@ -17,6 +17,7 @@ use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
 use Flarum\Http\UrlGenerator;
 use Flarum\Tags\Tag;
+use Flarum\User\Guest;
 use FoF\Seo\Breadcrumb\Crumb;
 use FoF\Seo\Breadcrumb\TagBreadcrumb;
 use FoF\Seo\Indexability\IndexabilityPolicy;
@@ -99,14 +100,13 @@ class TagPage implements PageDriverInterface
 
         // Breadcrumb: Home › Tags › {ancestors} › {this tag}. The tag itself is
         // the current page, so it has no url.
-        $tagBreadcrumb = new TagBreadcrumb($this->urlGenerator);
+        $tagBreadcrumb = new TagBreadcrumb($this->urlGenerator, $this->slugManager);
         $tagBreadcrumb->pushAncestorsOf($properties->breadcrumb(), $tag);
         $properties->breadcrumb()->push(new Crumb($tag->name));
 
-        // List the tag's most recent public discussions as a schema.org ItemList.
+        // As a guest sees them: a signed-in viewer must not widen what crawlers get.
         $discussions = $tag->discussions()
-            ->where('is_private', false)
-            ->whereNull('hidden_at')
+            ->whereVisibleTo(new Guest())
             ->latest('last_posted_at')
             ->limit(20)
             ->get();

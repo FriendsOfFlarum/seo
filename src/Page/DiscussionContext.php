@@ -78,7 +78,7 @@ class DiscussionContext
 
     public function breadcrumb(Discussion $discussion): TagBreadcrumb
     {
-        return $this->breadcrumbs[$discussion] ??= new TagBreadcrumb($this->url);
+        return $this->breadcrumbs[$discussion] ??= new TagBreadcrumb($this->url, $this->slugs);
     }
 
     public function window(Discussion $discussion): PageWindow

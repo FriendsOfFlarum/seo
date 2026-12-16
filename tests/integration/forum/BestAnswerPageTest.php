@@ -156,6 +156,24 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         );
     }
 
+    /**
+     * `isPartOf` is a DiscussionForumPosting property; neither QAPage nor its
+     * Question gets one, even when the discussion has a primary tag.
+     */
+    #[Test]
+    public function qa_page_has_no_is_part_of(): void
+    {
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaDiscussion();
+
+        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+        $qaPage = $this->findSchemaEntry($html, 'QAPage');
+
+        $this->assertNotNull($qaPage);
+        $this->assertArrayNotHasKey('isPartOf', $qaPage);
+        $this->assertArrayNotHasKey('isPartOf', $qaPage['mainEntity'] ?? []);
+    }
+
     #[Test]
     public function qa_page_marks_accepted_and_suggested_answers(): void
     {
@@ -981,7 +999,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     #[Test]
-    public function near_url_previews_an_off_window_answer_only_with_the_opening_post(): void
+    public function post_link_previews_an_off_page_answer_only_with_the_opening_post(): void
     {
         $this->extension('flarum-likes', 'flarum-mentions');
         $this->setting('seo_post_crawler', '1');
@@ -991,10 +1009,10 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->assertSame('Question?', $withOp['text'] ?? null);
         $this->assertSame('Answer 44.', $withOp['acceptedAnswer']['text'] ?? null);
 
-        $withoutOp = $this->findSchemaEntry($this->fetchForumHtml('/d/1-long/15'), 'QAPage')['mainEntity'];
+        $withoutOp = $this->findSchemaEntry($this->fetchForumHtml('/d/1-long/30'), 'QAPage')['mainEntity'];
         $this->assertArrayNotHasKey('text', $withoutOp);
         $this->assertArrayNotHasKey('acceptedAnswer', $withoutOp);
-        $this->assertSame('Answer 5.', $withoutOp['suggestedAnswer'][0]['text'] ?? null);
+        $this->assertSame('Answer 20.', $withoutOp['suggestedAnswer'][0]['text'] ?? null);
     }
 
     /**
@@ -1067,21 +1085,6 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->assertArrayNotHasKey('text', $posting);
         $this->assertArrayNotHasKey('comment', $posting);
         $this->assertSame(25, $posting['commentCount']);
-    }
-
-    #[Test]
-    #[DataProvider('crawlerStates')]
-    public function out_of_range_page_falls_back(bool $crawler): void
-    {
-        $this->setting('seo_post_crawler', $crawler ? '1' : '0');
-        $this->seedQnaDiscussion();
-
-        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread?page=99');
-        $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
-        $posting = $this->findSchemaEntry($html, 'DiscussionForumPosting');
-        $this->assertNotNull($posting);
-        $this->assertArrayNotHasKey('comment', $posting);
-        $this->assertArrayNotHasKey('text', $posting);
     }
 
     #[Test]

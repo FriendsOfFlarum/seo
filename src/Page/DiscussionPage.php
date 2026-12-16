@@ -276,7 +276,17 @@ class DiscussionPage implements PageDriverInterface
         // are not part of any breadcrumb path. With no primary tags (untagged,
         // or secondary-only) the trail is simply Home › title.
         $tags = $tagsEnabled ? $discussionTags : new Collection();
-        $this->context->breadcrumb($discussion)->emitDiscussionTrails($properties, $tags, $discussion->title);
+        $leaf = $this->context->breadcrumb($discussion)->emitDiscussionTrails($properties, $tags, $discussion->title);
+
+        // The primary tag the discussion is filed under is Google's "subforum"
+        // for isPartOf: the same tag the first breadcrumb trail ends in.
+        if ($leaf !== null) {
+            $properties->setSchemaJson('isPartOf', [
+                '@type' => $leaf->type,
+                'name'  => $leaf->name,
+                'url'   => $leaf->url,
+            ]);
+        }
 
         // Keep discussions in admin-excluded tags out of the index (GH #117).
         if ($tagsEnabled && $this->indexability->tagsNoindexed($discussionTags)) {

@@ -32,15 +32,14 @@ final class PageWindow
 {
     use LoadsMentionRelations;
 
-    private const SIZE = 20;
-
     private readonly User $actor;
-    private readonly int $near;
-    private readonly int $page;
     private readonly bool $supported;
     /** @var WeakReference<ServerRequestInterface>|null */
     private readonly ?WeakReference $request;
     private CommentPost|null|false $firstPost = false;
+
+    /** @var int[] The posts core listed for this page, in order. */
+    private readonly array $pagePostIds;
 
     /** @var array<int, object> */
     private array $posts = [];
@@ -64,10 +63,7 @@ final class PageWindow
         ?ServerRequestInterface $request,
     ) {
         $this->request = $request === null ? null : WeakReference::create($request);
-        $query = $request?->getQueryParams() ?? [];
         $this->actor = $request === null ? new Guest() : RequestUtil::getActor($request);
-        $this->near = (int) ($query['near'] ?? 0);
-        $this->page = max(1, (int) ($query['page'] ?? 0), 1 + intdiv($this->near, self::SIZE));
 
         $document = $request?->getAttribute('fofSeoDocument');
         $api = $document instanceof Document ? ($document->payload['apiDocument'] ?? null) : null;
@@ -75,12 +71,13 @@ final class PageWindow
             && $document->content instanceof View
             && $document->content->name() === 'flarum.forum::frontend.content.discussion'
             && ($api->data->type ?? null) === 'discussions'
-            && (string) ($api->data->id ?? '') === (string) $discussion->id;
+            && (string) ($api->data->id ?? '') === (string) $discussion->id
+            && is_array($api->meta->pagePostIds ?? null);
+        $this->pagePostIds = $this->supported ? array_map(intval(...), $api->meta->pagePostIds) : [];
 
         if ($this->supported) {
             foreach ($api->included ?? [] as $resource) {
                 if (($resource->type ?? null) === 'posts' && isset($resource->id)) {
-                    // Core puts primary posts before related posts in included.
                     $this->posts[(int) $resource->id] ??= $resource;
                 } elseif (($resource->type ?? null) === 'users' && isset($resource->id)) {
                     $this->users[(int) $resource->id] ??= $resource->attributes ?? (object) [];
@@ -103,16 +100,13 @@ final class PageWindow
     private function posts(Discussion $discussion): Collection
     {
         if ($this->window === null) {
-            $offset = $this->near > 1
-                ? max(0, $discussion->posts()->whereVisibleTo($this->actor)->where('number', '<=', $this->near)->count() - intdiv(self::SIZE, 2))
-                : ($this->page - 1) * self::SIZE;
+            $position = array_flip($this->pagePostIds);
 
-            // Mirror core's pagination before applying the stricter markup policy.
-            $rows = $discussion->posts()->whereVisibleTo($this->actor)
-                ->orderBy('number')->orderBy('posts.id')->offset($offset)->limit(self::SIZE)
-                ->get(['posts.id', 'posts.number', 'posts.type', 'posts.user_id', 'posts.created_at', 'posts.edited_at', 'posts.hidden_at', 'posts.is_private']);
-
-            $this->window = $rows->filter(fn (Post $post) => $post instanceof CommentPost && self::eligible($post));
+            $this->window = $discussion->posts()->whereIn('posts.id', $this->pagePostIds)
+                ->get(['posts.id', 'posts.number', 'posts.type', 'posts.user_id', 'posts.created_at', 'posts.edited_at', 'posts.hidden_at', 'posts.is_private'])
+                ->filter(fn (Post $post) => $post instanceof CommentPost && self::eligible($post))
+                ->sortBy(fn (CommentPost $post) => $position[$post->id])
+                ->values();
         }
 
         return $this->window;
@@ -140,7 +134,7 @@ final class PageWindow
             return $this->firstPost;
         }
 
-        if ($this->window === null && $this->near <= 1 && $this->page > 1) {
+        if (!in_array($discussion->first_post_id, $this->pagePostIds, true)) {
             return null;
         }
 
@@ -172,9 +166,10 @@ final class PageWindow
             return $this->loadPost($discussion, $id);
         }
 
-        $post = $this->posts($discussion)->find($id);
-        if ($post !== null) {
-            return $this->payloadBody($post) !== null ? $post : null;
+        if (in_array($id, $this->pagePostIds, true)) {
+            $post = $this->posts($discussion)->find($id);
+
+            return $post !== null && $this->payloadBody($post) !== null ? $post : null;
         }
 
         return $this->firstPost($discussion) !== null ? $this->loadPost($discussion, $id) : null;
@@ -220,7 +215,7 @@ final class PageWindow
             $body = $this->payloadBody($post);
             if ($body !== null) {
                 $this->media[$post->id] = PostMedia::schemaFields($body);
-            } elseif ($this->window?->find($post->id) === null) {
+            } elseif (!in_array($post->id, $this->pagePostIds, true)) {
                 $this->media[$post->id] = [];
                 $missingBodies->push($post);
             }
