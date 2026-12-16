@@ -12,6 +12,8 @@
 namespace FoF\Seo\Tests\unit\Breadcrumb;
 
 use Flarum\Http\RouteCollectionUrlGenerator;
+use Flarum\Http\SlugDriverInterface;
+use Flarum\Http\SlugManager;
 use Flarum\Http\UrlGenerator;
 use Flarum\Tags\Tag;
 use FoF\Seo\Breadcrumb\BreadcrumbTrail;
@@ -41,12 +43,16 @@ class TagBreadcrumbTest extends TestCase
         $url = $this->createStub(UrlGenerator::class);
         $url->method('to')->willReturn($routes);
 
+        $driver = $this->createStub(SlugDriverInterface::class);
+        $driver->method('toSlug')->willReturnCallback(fn (Tag $tag) => $tag->slug);
+        $slugs = new SlugManager([Tag::class => $driver]);
+
         // Override the DB-backed Tag::all() so the lineage walk resolves
         // ancestors from the supplied set, no database needed.
-        return new class($url, new Collection($allTags)) extends TagBreadcrumb {
-            public function __construct(UrlGenerator $url, private readonly Collection $allTags)
+        return new class($url, $slugs, new Collection($allTags)) extends TagBreadcrumb {
+            public function __construct(UrlGenerator $url, SlugManager $slugs, private readonly Collection $allTags)
             {
-                parent::__construct($url);
+                parent::__construct($url, $slugs);
             }
 
             protected function loadAllTags(): Collection
