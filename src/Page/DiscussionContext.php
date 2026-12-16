@@ -84,6 +84,9 @@ class DiscussionContext
             $discussion->setRelation('firstPost', $discussion->firstPost()->withCount($counts)->first());
         }
 
-        return $discussion->firstPost;
+        $firstPost = $discussion->firstPost;
+
+        // Hidden posts stay out of the markup for every viewer, as replies do.
+        return $firstPost?->hidden_at === null ? $firstPost : null;
     }
 }
