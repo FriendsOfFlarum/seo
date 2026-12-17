@@ -16,6 +16,7 @@ use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\unit\TestCase;
 use FoF\Seo\Formatter\FormatLinks;
 use Mockery as m;
+use PHPUnit\Framework\Attributes\DataProvider;
 use s9e\TextFormatter\Renderer;
 
 class FormatLinksTest extends TestCase
@@ -109,15 +110,8 @@ class FormatLinksTest extends TestCase
     }
 
     /**
-     * Links to a different subdomain of the same second-level domain are
-     * treated as external (nofollow).
-     *
-     * This documents current behaviour: `urlToDomain()` stores the full host
-     * of the forum URL (e.g. "forum.example.com") as `internalDomain` during
-     * construction (skipping the subdomain strip because `internalDomain` is
-     * still empty at that point). Later calls to `urlToDomain()` DO strip
-     * subdomains, so "www.example.com" becomes "example.com" — which does not
-     * match "forum.example.com", so it falls through to nofollow.
+     * A sibling of the forum's host is another site: only the forum's own host
+     * and its subdomains are followed without being listed.
      */
     public function test_different_subdomain_of_same_second_level_domain_is_treated_as_external(): void
     {
@@ -225,9 +219,105 @@ class FormatLinksTest extends TestCase
     }
 
     /**
-     * @param list<string>|null $doFollow null simulates an unset setting
+     * A listed domain covers itself and its subdomains, whatever the number
+     * of labels, and nothing that merely ends in the same characters.
+     *
+     * @return array<string, array{list<mixed>, string, bool}>
      */
-    private function makeFormatter(string $forumUrl, ?array $doFollow): FormatLinks
+    public static function doFollowMatches(): array
+    {
+        return [
+            'subdomain of a listed domain'       => [['flarum.org'], 'https://docs.flarum.org/x', true],
+            'www of a listed domain'             => [['flarum.org'], 'https://www.flarum.org/x', true],
+            'three-label domain'                 => [['bbc.co.uk'], 'https://www.bbc.co.uk/news', true],
+            'sibling under a shared suffix'      => [['bbc.co.uk'], 'https://other.co.uk/', false],
+            'listed subdomain'                   => [['docs.flarum.org'], 'https://docs.flarum.org/x', true],
+            'parent of a listed subdomain'       => [['docs.flarum.org'], 'https://flarum.org/x', false],
+            'other subdomain of listed one'      => [['docs.flarum.org'], 'https://blog.flarum.org/x', false],
+            'same ending, different domain'      => [['flarum.org'], 'https://evilflarum.org/x', false],
+            'mixed-case link host'               => [['flarum.org'], 'https://Docs.Flarum.ORG/x', true],
+            'entry saved before normalizing'     => [['https://www.Flarum.org/path'], 'https://flarum.org/x', true],
+            'entry with a trailing dot'          => [['flarum.org.'], 'https://flarum.org/x', true],
+            'subdomain of the forum'             => [[], 'https://cdn.forum.example.com/x', true],
+            'non-string entries are ignored'     => [[['flarum.org'], 42, null], 'https://flarum.org/x', false],
+            'repeated www, as the page saves it' => [['www.www.example.org'], 'https://example.org/x', true],
+            'www is not stripped to a suffix'    => [['www.com'], 'https://other.com/x', false],
+            'unicode entry, punycoded link'      => [['bücher.de'], 'https://xn--bcher-kva.de/x', true],
+        ];
+    }
+
+    /**
+     * @param list<mixed> $doFollow
+     */
+    #[DataProvider('doFollowMatches')]
+    public function test_dofollow_matching(array $doFollow, string $url, bool $followed): void
+    {
+        $formatter = $this->makeFormatter(forumUrl: 'https://forum.example.com', doFollow: $doFollow);
+
+        $result = $formatter->__invoke(m::mock(Renderer::class), null, '<t><URL url="'.htmlspecialchars($url).'">link</URL></t>');
+
+        $this->assertStringContainsString($followed ? 'rel="noopener"' : 'rel="ugc noopener nofollow"', $result);
+    }
+
+    /**
+     * Only the forum's own host stays in the tab; its subdomains are other sites.
+     */
+    public function test_subdomain_of_the_forum_opens_in_new_tab(): void
+    {
+        $formatter = $this->makeFormatter(forumUrl: 'https://forum.example.com', doFollow: []);
+
+        $result = $formatter->__invoke(m::mock(Renderer::class), null, '<t><URL url="https://cdn.forum.example.com/x">link</URL></t>');
+
+        $this->assertStringContainsString('target="_blank"', $result);
+    }
+
+    /**
+     * `www.` in front of the forum's host, or missing from it, is the same forum.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function forumHostVariants(): array
+    {
+        return [
+            'www link, bare forum' => ['https://example.com', 'https://www.example.com/d/1'],
+            'bare link, www forum' => ['https://www.example.com', 'https://example.com/d/1'],
+        ];
+    }
+
+    #[DataProvider('forumHostVariants')]
+    public function test_www_variant_of_the_forum_is_internal(string $forumUrl, string $url): void
+    {
+        $formatter = $this->makeFormatter(forumUrl: $forumUrl, doFollow: []);
+
+        $result = $formatter->__invoke(m::mock(Renderer::class), null, '<t><URL url="'.$url.'">link</URL></t>');
+
+        $this->assertStringContainsString('rel="noopener"', $result);
+        $this->assertStringContainsString('target="_self"', $result);
+    }
+
+    public function test_a_stored_object_is_not_a_list(): void
+    {
+        $formatter = $this->makeFormatter(forumUrl: 'https://forum.example.com', doFollow: null, raw: '{"old":"trusted.test"}');
+
+        $result = $formatter->__invoke(m::mock(Renderer::class), null, '<t><URL url="https://trusted.test/">link</URL></t>');
+
+        $this->assertStringContainsString('rel="ugc noopener nofollow"', $result);
+    }
+
+    public function test_mixed_case_forum_host_is_internal(): void
+    {
+        $formatter = $this->makeFormatter(forumUrl: 'https://forum.example.com', doFollow: []);
+
+        $result = $formatter->__invoke(m::mock(Renderer::class), null, '<t><URL url="https://Forum.Example.com/d/1">link</URL></t>');
+
+        $this->assertStringContainsString('rel="noopener"', $result);
+        $this->assertStringContainsString('target="_self"', $result);
+    }
+
+    /**
+     * @param list<mixed>|null $doFollow null simulates an unset setting
+     */
+    private function makeFormatter(string $forumUrl, ?array $doFollow, ?string $raw = null): FormatLinks
     {
         $app = m::mock(Application::class);
         $app->shouldReceive('url')->andReturn($forumUrl);
@@ -235,7 +325,7 @@ class FormatLinksTest extends TestCase
         $settings = m::mock(SettingsRepositoryInterface::class);
         $settings->shouldReceive('get')
             ->with('seo_dofollow_domains', '')
-            ->andReturn($doFollow === null ? '' : json_encode($doFollow));
+            ->andReturn($raw ?? ($doFollow === null ? '' : json_encode($doFollow)));
 
         return new FormatLinks($app, $settings);
     }

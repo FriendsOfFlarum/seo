@@ -31,5 +31,6 @@ class SettingDefaultsTest extends TestCase
         $this->assertTrue($settings['seo_post_crawler'] ?? null);
         $this->assertSame('large', $settings['seo_twitter_card_size'] ?? null);
         $this->assertArrayHasKey('seo_noindex_profiles', $settings);
+        $this->assertSame('[]', $settings['seo_dofollow_domains'] ?? null);
     }
 }

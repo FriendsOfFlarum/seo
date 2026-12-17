@@ -64,7 +64,8 @@ return [
       // The admin page counts a setting with no value as an unsaved change.
       ->default('seo_post_crawler', true)
       ->default('seo_twitter_card_size', 'large')
-      ->default('seo_noindex_profiles', false),
+      ->default('seo_noindex_profiles', false)
+      ->default('seo_dofollow_domains', '[]'),
 
     // FormatLinks sets rel/target on URL tags at render time. Core's
     // Formatter::configureExternalLinks() is what copies them onto the

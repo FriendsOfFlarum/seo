@@ -10,18 +10,23 @@ websites, or any source you're happy to vouch for.
 
 ## Managing the list
 
-From *Administration → Extensions → FoF SEO → SEO settings*, open the
-**No-follow links** section and click **Open domain do-follow list**.
+Under *Administration → Extensions → FoF SEO → SEO settings → Links*, add
+domains to **Do-follow domains**, then save the page with the other settings.
 
-Enter the **hostname** of each domain you want to allow. **Do not** include the
-`www.` subdomain or the `https://` scheme.
+Enter a domain without the `https://` scheme. Links to it and to its
+subdomains are followed: `flarum.org` covers `flarum.org`, `www.flarum.org` and
+`docs.flarum.org`. To follow one subdomain but not the rest of the site, enter
+that subdomain, for example `docs.flarum.org`; hosts under it are followed too. A
+pasted URL is reduced to its hostname, and a leading `www.` is removed. Domains
+are compared without regard to case.
 
-For example, to allow `https://www.flarum.org`:
+Don't enter a suffix that many sites share, such as `co.uk` or `github.io`:
+every site under it would be followed, including any your members set up to post
+links to.
 
-- ❌ `www.flarum.org`
-- ✅ `flarum.org`
-
-The domain your forum runs on is added to the list automatically.
+Your forum's own domain and its subdomains are always followed, with or without
+`www.`, and links to it open in the same tab. The forum's domain is shown first
+in the list.
 
 ## Is there a limit?
 

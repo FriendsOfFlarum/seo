@@ -1,10 +1,5 @@
 fof-seo:
   admin:
-    common:
-      close: Close
-      save_changes: Save changes
-      learn_more: Learn more
-
     permissions:
       configure_seo: "Allow configuring SEO"
       category_label: SEO
@@ -22,15 +17,6 @@ fof-seo:
       widget:
         review_prompt: "It's time to review your SEO settings!"
         cta: Do the health-check!
-
-    modals:
-      dofollow:
-        title: Do-follow list
-        intro: Enter the <b>hostnames</b> of the domains you want to add to the do-follow list.
-        default_note: The domain you use for your Flarum instance is added to the list by default.
-        learn_more_line: <a>Learn more</a> about the do-follow list.
-        add_placeholder: Allow a domain
-        duplicate_error: This domain is already present in your do-follow list.
 
     sections:
       search_results:
@@ -71,15 +57,14 @@ fof-seo:
         tags_button: Select tags
         tags_none_selected: No tags excluded from indexing.
 
-      nofollow:
-        heading: No-follow links
-        help: All links to external domains will receive a ''<i>nofollow</i>'' attribute by default. This will make sure people do not spam your forum with links to other domains in order to get more referrals.
-        help_dofollow: With this setting you are able to add domains to the 'do-follow' list. For example, you can add <i>flarum.org</i> to make sure links to this website do not receive a 'nofollow' attribute.
-        button: Open domain do-follow list
-
-      new_tab:
-        heading: Open external links in new tab
-        help: This extension will also make sure that external links (to other domains) open in a new tab. Currently it is not possible to disable this setting.
+      dofollow:
+        label: Do-follow domains
+        help: "Links in posts to other sites open in a new tab and are marked 'nofollow', so search engines don't pass your forum's ranking on to them. Links to your forum, shown first, and to the domains listed here are followed, along with their subdomains. Enter a domain such as flarum.org. Don't enter a suffix many sites share, such as co.uk or github.io: every site under it would be followed. <a>Learn more</a>"
+        forum_label: Your forum, always followed
+        domain_label: Do-follow domain
+        add_placeholder: Add a domain
+        add: Add domain
+        remove: "Remove {domain}"
 
     pages:
       search_engines:

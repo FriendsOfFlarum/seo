@@ -78,7 +78,12 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
             type: 'error',
             title: app.translator.trans('fof-seo.forum.meta_seo.unsupported_object.title'),
             controls: [
-              <Link className="Button Button--link" external={true} href="https://community.v17.dev/knowledgebase/46" target="_blank">
+              <Link
+                className="Button Button--link"
+                external={true}
+                href="https://github.com/FriendsOfFlarum/seo/blob/2.x/docs/developers/seometa-objects.md"
+                target="_blank"
+              >
                 {app.translator.trans('fof-seo.forum.meta_seo.unsupported_object.docs_link')}
               </Link>,
             ],

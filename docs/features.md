@@ -32,8 +32,7 @@ of months.
 | **Include replies** | Whether structured data also describes the replies shown on each discussion page. On by default. See below. |
 | **De-index profile pages** | When enabled, user profile pages emit `noindex, follow` so thin profile pages are kept out of search results, and are left out of the [sitemap](sitemap-and-robots.md). See below. |
 | **De-index tags** | Discussions in chosen tags — and those tags' own listing pages — emit `noindex, follow` and are left out of the [sitemap](sitemap-and-robots.md). Requires [flarum/tags](https://github.com/flarum/tags). See below. |
-| **No-follow / do-follow links** | External links get `rel="nofollow"` by default; manage exceptions in the [do-follow list](do-follow-links.md). |
-| **Open external links in new tab** | External links open in a new tab. (Always on.) |
+| **Do-follow domains** | Links in posts to other sites get `rel="ugc nofollow"` and open in a new tab. Links to the domains in the [do-follow list](do-follow-links.md) are followed. |
 
 ### Include replies
 
