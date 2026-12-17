@@ -23,6 +23,7 @@ use FoF\Seo\Extend\SEO;
 use FoF\Seo\Formatter\FormatLinks;
 use FoF\Seo\Integration\Sitemap\ConstrainDiscussions;
 use FoF\Seo\Integration\Sitemap\ConstrainPages;
+use FoF\Seo\Integration\Sitemap\ConstrainStaticUrls;
 use FoF\Seo\Integration\Sitemap\ConstrainTags;
 use FoF\Seo\Integration\Sitemap\ConstrainUsers;
 use FoF\Seo\Integration\Sitemap\Robots;
@@ -148,7 +149,8 @@ return [
           (new Extend\Conditional())
             ->whenExtensionEnabled('fof-pages', fn () => [
                 (new \FoF\Sitemap\Extend\Sitemap())
-                  ->modifyResourceQuery(\FoF\Sitemap\Resources\Page::class, ConstrainPages::class),
+                  ->modifyResourceQuery(\FoF\Sitemap\Resources\Page::class, ConstrainPages::class)
+                  ->modifyResourceQuery(\FoF\Sitemap\Resources\StaticUrls::class, ConstrainStaticUrls::class),
             ]),
 
           // Crawlers can only obey a noindex on a page they may fetch. The

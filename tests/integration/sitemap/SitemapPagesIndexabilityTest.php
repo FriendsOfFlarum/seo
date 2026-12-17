@@ -14,6 +14,7 @@ namespace FoF\Seo\Tests\integration\sitemap;
 use Carbon\Carbon;
 use FoF\Seo\Tests\integration\BuildsSitemap;
 use FoF\Seo\Tests\integration\ForumHtmlTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -69,5 +70,29 @@ class SitemapPagesIndexabilityTest extends ForumHtmlTestCase
 
             $this->assertSame(str_contains($robots, 'noindex'), !in_array($path, $paths, true), "$path renders robots \"$robots\"");
         }
+    }
+    /** @return array<string, array{string, int, bool}> */
+    public static function homepages(): array
+    {
+        return [
+            'noindexed page'                 => ['/pages/home', 1, false],
+            'indexable page'                 => ['/pages/home', 2, true],
+            'discussion list, page leftover' => ['/all', 1, true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('homepages')]
+    public function the_homepage_is_listed_unless_its_page_is_noindexed(string $defaultRoute, int $pageId, bool $listed): void
+    {
+        $this->setting('default_route', $defaultRoute);
+        $this->setting('pages_home', (string) $pageId);
+
+        $paths = $this->pathsOf($this->buildSitemapUrls());
+
+        $this->assertSame($listed, in_array('/', $paths, true), implode(' ', $paths));
+
+        $robots = (string) $this->findMetaByName($this->fetchForumHtml('/'), 'robots');
+        $this->assertSame(!$listed, str_contains($robots, 'noindex'), "/ renders robots \"$robots\"");
     }
 }
