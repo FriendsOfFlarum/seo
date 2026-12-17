@@ -7,9 +7,7 @@ export default class HealthCheck extends Page {
     oninit(vnode: Mithril.Vnode<{}, this>): void;
     view(): JSX.Element;
     forumDescription(): JSX.Element;
-    forumKeywords(): JSX.Element;
     siteUsesSSL(): JSX.Element;
-    discussionPostSet(): JSX.Element;
     socialMediaImage(): JSX.Element;
     hasSitemap(): JSX.Element;
     hasRobotsTxt(): JSX.Element;
