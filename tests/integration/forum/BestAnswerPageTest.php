@@ -752,29 +752,16 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->assertStringStartsWith('admin @admin Answer 2.', $suggested[0]['text'] ?? '', 'The mentions should be rendered.');
     }
 
-    /**
-     * As for comments on other discussions, `seo_post_crawler_limit` caps how
-     * many answers on the page are marked up: the first by number, plus the
-     * accepted answer.
-     */
     #[Test]
-    public function answers_are_capped_by_the_limit_but_the_accepted_answer_is_kept(): void
+    public function every_answer_on_the_page_is_marked_up_by_default_whatever_limit_was_saved(): void
     {
-        $this->setting('seo_post_crawler', '1');
         $this->setting('seo_post_crawler_limit', '2');
-
         $this->seedQnaWithAnswers(1, 'answers', 4, acceptedAnswer: 4);
 
         $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity'] ?? [];
 
-        $suggested = $question['suggestedAnswer'] ?? [];
-        $this->assertCount(2, $suggested);
-        $this->assertStringContainsString('Answer 1.', $suggested[0]['text'] ?? '');
-        $this->assertStringContainsString('Answer 2.', $suggested[1]['text'] ?? '');
+        $this->assertCount(3, $question['suggestedAnswer'] ?? []);
         $this->assertStringContainsString('Answer 4.', $question['acceptedAnswer']['text'] ?? '');
-
-        // The count still describes every answer.
-        $this->assertSame(4, $question['answerCount'] ?? null);
     }
 
     /**
@@ -925,7 +912,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     #[Test]
     public function qa_discussion_with_accepted_answer_emits_qapage_even_with_crawler_off(): void
     {
-        // seo_post_crawler defaults to off.
+        $this->setting('seo_post_crawler', '0');
         $this->seedQnaDiscussion(); // best_answer_post_id => 2
 
         $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
@@ -953,7 +940,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     #[Test]
     public function qa_discussion_without_accepted_answer_falls_back_to_forum_posting_when_crawler_off(): void
     {
-        // Q&A discussion, crawler off, but no best answer set.
+        $this->setting('seo_post_crawler', '0');
         $this->seedQnaDiscussion(['best_answer_post_id' => null]);
 
         $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
@@ -1001,6 +988,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     public function a_hidden_accepted_answer_on_another_page_is_not_marked_up(): void
     {
         $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', '0');
         $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
         $this->database()->table('posts')->where('discussion_id', 1)->where('number', 45)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
 
@@ -1013,6 +1001,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     public function an_off_page_answer_the_api_could_not_render_is_not_rendered_again(): void
     {
         $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', '0');
         $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
             foreach ($document->payload['apiDocument']->included as $resource) {
                 if ($resource->type === 'posts' && ($resource->attributes->number ?? null) === 45) {
@@ -1025,6 +1014,17 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $html = $this->fetchForumHtml('/d/1-long');
         $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
         $this->assertNotNull($this->findSchemaEntry($html, 'DiscussionForumPosting'));
+    }
+
+    #[Test]
+    public function an_answer_without_a_number_links_to_the_discussion(): void
+    {
+        $this->seedQnaDiscussion();
+        $this->database()->table('posts')->where('id', 2)->update(['number' => null]);
+
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-how-do-i-bake-bread'), 'QAPage')['mainEntity'] ?? [];
+
+        $this->assertSame('http://localhost/d/1-how-do-i-bake-bread#post-2', $question['acceptedAnswer']['url'] ?? null);
     }
 
     #[Test]

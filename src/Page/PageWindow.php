@@ -159,16 +159,14 @@ final class PageWindow
     }
 
     /** @return Collection<int, CommentPost> */
-    public function replies(Discussion $discussion, int $limit): Collection
+    public function replies(Discussion $discussion): Collection
     {
         if (!$this->supported) {
             return new Collection();
         }
 
-        $replies = $this->posts($discussion)->filter(fn (CommentPost $post) => $post->id !== $discussion->first_post_id
+        return $this->posts($discussion)->filter(fn (CommentPost $post) => $post->id !== $discussion->first_post_id
             && $this->payloadBody($post) !== null);
-
-        return $limit > 0 ? $replies->take($limit) : $replies;
     }
 
     public function acceptedAnswer(Discussion $discussion, ?int $id): ?CommentPost

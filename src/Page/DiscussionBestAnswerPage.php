@@ -82,15 +82,14 @@ class DiscussionBestAnswerPage implements PageDriverInterface
         /** @var Collection<int, Tag> $discussionTags */
         $discussionTags = $discussion->tags;
 
-        $crawlerEnabled = $this->settingsRepositoryInterface->get('seo_post_crawler', 0) == 1;
+        $crawlerEnabled = (bool) $this->settingsRepositoryInterface->get('seo_post_crawler');
 
         $enableLikes = $this->extensionManager->isEnabled('flarum-likes');
 
         $bestAnswerId = $discussion->best_answer_post_id;
 
         $window = $this->context->window($discussion);
-        $limit = (int) $this->settingsRepositoryInterface->get('seo_post_crawler_limit', 100);
-        $replies = $crawlerEnabled ? $window->replies($discussion, $limit) : new Collection();
+        $replies = $crawlerEnabled ? $window->replies($discussion) : new Collection();
         $posts = new Collection($replies->all());
         $acceptedAnswer = $window->acceptedAnswer($discussion, $bestAnswerId);
         if ($acceptedAnswer !== null && !$posts->contains('id', $acceptedAnswer->id)) {
@@ -120,7 +119,8 @@ class DiscussionBestAnswerPage implements PageDriverInterface
                 // A `#post-{id}` fragment keeps each answer URL unique even when
                 // post `number` collides on old discussions — Google requires
                 // unique URLs across suggestedAnswer items.
-                'url'           => $this->urlGenerator->to('forum')->route('discussion', ['id' => $discussionSlug, 'near' => $post->number]).'#post-'.$post->id,
+                // A null `near` can't be routed, so it is left out.
+                'url'           => $this->urlGenerator->to('forum')->route('discussion', array_filter(['id' => $discussionSlug, 'near' => $post->number])).'#post-'.$post->id,
             ] + $replyMedia[$post->id];
 
             // When the answer itself was last edited; omitted if never.

@@ -14,7 +14,7 @@ page is organised into tabs:
 
 The health check lists each SEO technique and shows whether it passes. Items that
 need attention link to the tab that fixes them. It checks, among other
-things, that you have a forum description and keywords, a secure (HTTPS)
+things, that you have a forum description, a secure (HTTPS)
 connection, a social-media image, a sitemap and robots.txt
 ([via fof/sitemap](sitemap-and-robots.md)), and that you've registered with search
 engines.
@@ -27,22 +27,19 @@ of months.
 | Setting | What it controls |
 | --- | --- |
 | **Forum description** | The site-wide `description` / `og:description` / `twitter:description`. (Shared with Flarum core's basic settings.) |
-| **Forum keywords** | The site-wide `keywords` meta tag. Separate keywords with commas. |
 | **Twitter card size** | Whether shared links render as a large image card (`summary_large_image`) or a small summary card (`summary`). |
 | **Social media image** | The image used when a page is shared on Facebook, Twitter/X, Reddit, etc. A 1200×630 landscape PNG or JPEG is recommended. Without one, the forum's app icon (*Appearance*) is used with a small `summary` card on X; without an app icon, pages have no social image. The logo and favicon are never used: Flarum stores them far smaller than social platforms accept, or as `.ico`/SVG. |
-| **Discussion post crawl settings** | Whether structured data also includes the replies shown on each discussion page. See below. |
+| **Include replies** | Whether structured data also describes the replies shown on each discussion page. On by default. See below. |
 | **De-index profile pages** | When enabled, user profile pages emit `noindex, follow` so thin profile pages are kept out of search results, and are left out of the [sitemap](sitemap-and-robots.md). See below. |
 | **De-index tags** | Discussions in chosen tags — and those tags' own listing pages — emit `noindex, follow` and are left out of the [sitemap](sitemap-and-robots.md). Requires [flarum/tags](https://github.com/flarum/tags). See below. |
 | **No-follow / do-follow links** | External links get `rel="nofollow"` by default; manage exceptions in the [do-follow list](do-follow-links.md). |
 | **Open external links in new tab** | External links open in a new tab. (Always on.) |
 
-### Discussion post crawl settings
+### Include replies
 
-By default, discussion structured data describes the opening post. Enable post
-crawling to add the replies shown on each discussion page. The crawler limit
-(`seo_post_crawler_limit`) caps replies per page when positive. Zero and
-negative values include the whole page window. Hidden, private and unapproved
-posts are excluded.
+Discussion structured data describes the opening post and the replies shown on
+each discussion page. Turn **Include replies** off to leave the replies out.
+Hidden, private and unapproved posts are always left out.
 
 Discussion markup links to page one and reports the total number of replies
 across the thread. Pages without the opening post describe it by reference.
@@ -50,7 +47,7 @@ Replies carry an approval count from [flarum/likes](https://github.com/flarum/li
 and [fof/gamification](https://github.com/FriendsOfFlarum/gamification) when enabled.
 With [fof/best-answer](https://github.com/FriendsOfFlarum/best-answer), the
 accepted answer can appear in the markup on its own page and on page one,
-where it is previewed. It is eligible even with post crawling turned off.
+where it is previewed. It is eligible even with **Include replies** off.
 
 Page-specific reply markup requires Flarum's standard discussion view. A
 custom discussion view gets the opening post and accepted answer when eligible.
@@ -86,7 +83,7 @@ noindexed ones are allowed again so search engines can read their `noindex`.
 
 For every page, the extension outputs:
 
-- `<title>`, `description`, `keywords` and a `robots` directive
+- `<title>`, `description` and a `robots` directive, plus `keywords` for an item that has its own
 - `og:*` (Open Graph) and `twitter:*` meta tags, including an image
 - a `<link rel="canonical">`
 - a `schema.org` JSON-LD block
@@ -96,8 +93,8 @@ The JSON-LD is tailored per page type and carries `inLanguage` on every page:
 | Page | schema.org type | Notable properties |
 | --- | --- | --- |
 | Index | `WebPage` + `WebSite` | `publisher`, `SearchAction` (sitelinks search box) |
-| Discussion | `DiscussionForumPosting` | `author`, `headline`, `text`, `datePublished` (when the discussion was started), `dateModified` (when the opening post was last edited; left out if it never was), breadcrumb, `isPartOf` (the primary tag the discussion is filed under: the deepest tag of its first primary-tag lineage, in the forum's tag order; `BuildingBreadcrumb` listeners don't change it), `interactionStatistic` for comments, likes and views, and (with post crawling on) a `comment[]` of replies from that page. `url` is always page one; on pages without the opening post, its `text`, `image`, `dateModified` and likes are left out. Each reply has its own `datePublished`, `dateModified` when edited, and like/upvote count |
-| Q&A discussion | `QAPage` | `Question` with `acceptedAnswer`/`suggestedAnswer`, `upvoteCount`, `answerCount` (needs fof/best-answer). The question and each answer carry `datePublished`, and `dateModified` when that post was edited. Only when at least one answer with text, an image or a video is included: the accepted answer, or (with post crawling on) a reply on that page. Otherwise the discussion is described like any other, as `DiscussionForumPosting` |
+| Discussion | `DiscussionForumPosting` | `author`, `headline`, `text`, `datePublished` (when the discussion was started), `dateModified` (when the opening post was last edited; left out if it never was), breadcrumb, `isPartOf` (the primary tag the discussion is filed under: the deepest tag of its first primary-tag lineage, in the forum's tag order; `BuildingBreadcrumb` listeners don't change it), `interactionStatistic` for comments, likes and views, and (unless **Include replies** is off) a `comment[]` of replies from that page. `url` is always page one; on pages without the opening post, its `text`, `image`, `dateModified` and likes are left out. Each reply has its own `datePublished`, `dateModified` when edited, and like/upvote count |
+| Q&A discussion | `QAPage` | `Question` with `acceptedAnswer`/`suggestedAnswer`, `upvoteCount`, `answerCount` (needs fof/best-answer). The question and each answer carry `datePublished`, and `dateModified` when that post was edited. Only when at least one answer with text, an image or a video is included: the accepted answer, or (unless **Include replies** is off) a reply on that page. Otherwise the discussion is described like any other, as `DiscussionForumPosting` |
 | Tag | `CollectionPage` | `name`, and a `mainEntity` `ItemList` of the tag's recent discussions |
 | User profile | `ProfilePage` | `Person` with `alternateName`, `identifier`, `agentInteractionStatistic` (posts/discussions) |
 
@@ -113,7 +110,7 @@ configuration needed:
 - **[fof/discussion-views](https://github.com/FriendsOfFlarum/discussion-views)** — adds a view-count `ViewAction` to discussion structured data.
 - **[fof/discussion-language](https://github.com/FriendsOfFlarum/discussion-language)** — sets `inLanguage` per discussion from its assigned language (multi-language forums).
 - **[fof/best-answer](https://github.com/FriendsOfFlarum/best-answer)** — renders Q&A discussions as a `QAPage`.
-- **[flarum/likes](https://github.com/flarum/likes)** — adds like counts to the interaction statistics, including per-reply `LikeAction` counts when post crawling is on.
+- **[flarum/likes](https://github.com/flarum/likes)** — adds like counts to the interaction statistics, including per-reply `LikeAction` counts unless **Include replies** is off.
 - **[fof/gamification](https://github.com/FriendsOfFlarum/gamification)** — adds per-reply upvote counts to the `comment[]` `LikeAction`s (combined with likes when both are enabled).
 
 Developers can add their own data via the `PreparingPageMeta` event — see

@@ -44,6 +44,13 @@ export default [
       label: app.translator.trans('fof-seo.admin.sections.social.label'),
     }))
     .section(() => ({
+      id: 'structured-data',
+      tab: 'settings',
+      icon: 'fas fa-code',
+      label: app.translator.trans('fof-seo.admin.sections.structured_data.label'),
+      description: app.translator.trans('fof-seo.admin.sections.structured_data.description'),
+    }))
+    .section(() => ({
       id: 'indexing',
       tab: 'settings',
       icon: 'fas fa-robot',
@@ -64,23 +71,6 @@ export default [
         section: 'search-results',
       }),
       100
-    )
-    .setting(
-      () => ({
-        setting: 'forum_keywords',
-        type: 'textarea',
-        label: app.translator.trans('fof-seo.admin.settings.keywords.heading'),
-        help: [
-          app.translator.trans('fof-seo.admin.settings.keywords.help'),
-          ' ',
-          app.translator.trans('fof-seo.admin.settings.keywords.comma_note'),
-          ' ',
-          app.translator.trans('fof-seo.admin.settings.keywords.example'),
-        ],
-        placeholder: extractText(app.translator.trans('fof-seo.admin.settings.keywords.placeholder')),
-        section: 'search-results',
-      }),
-      90
     )
     .customSetting(
       () =>
@@ -117,17 +107,15 @@ export default [
       }),
       70
     )
-    .customSetting(
-      () =>
-        field(
-          app.translator.trans('fof-seo.admin.settings.crawl.heading'),
-          app.translator.trans('fof-seo.admin.settings.crawl.help'),
-          <Button className="Button" onclick={() => app.modal.show(() => import('./components/Modals/CrawlPostModal'))}>
-            {app.translator.trans('fof-seo.admin.settings.crawl.button')}
-          </Button>
-        ),
-      60,
-      'indexing'
+    .setting(
+      () => ({
+        setting: 'seo_post_crawler',
+        type: 'switch',
+        label: app.translator.trans('fof-seo.admin.settings.structured_data.replies_label'),
+        help: app.translator.trans('fof-seo.admin.settings.structured_data.replies_help'),
+        section: 'structured-data',
+      }),
+      60
     )
     .setting(
       () => ({
@@ -184,7 +172,6 @@ export default [
         'fof-seo.admin.settings.social_media_image.heading',
         'fof-seo.admin.settings.social_media_image.help_usage'
       ),
-      indexItem('crawl', 'indexing', 'fof-seo.admin.settings.crawl.heading', 'fof-seo.admin.settings.crawl.help'),
       {
         ...indexItem('noindex-tags', 'indexing', 'fof-seo.admin.settings.indexing.tags_label', 'fof-seo.admin.settings.indexing.tags_help'),
         visible: () => isExtensionEnabled('flarum-tags'),

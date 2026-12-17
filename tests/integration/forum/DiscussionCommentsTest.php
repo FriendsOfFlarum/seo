@@ -28,11 +28,9 @@ use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * With post crawling on, the replies shown on a discussion page are exposed as
- * schema.org `Comment` nodes on the `DiscussionForumPosting`, each carrying a
- * `LikeAction` upvote count. The count is sourced from flarum/likes or, when
- * present, fof/gamification's votes — restoring the per-reply approval signal
- * lost when the old QAPage-everywhere behaviour was removed (GH #130).
+ * Unless the admin turns it off, the replies shown on a discussion page are
+ * schema.org `Comment` nodes on the `DiscussionForumPosting`. With flarum/likes
+ * or fof/gamification enabled, each carries a `LikeAction` count (GH #130).
  */
 class DiscussionCommentsTest extends ForumHtmlTestCase
 {
@@ -43,7 +41,6 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->extension('fof-seo');
 
         $this->setting('forum_title', 'Example Forum');
-        $this->setting('seo_post_crawler', '1');
     }
 
     private const UPLOAD_UUID = '00000000-0000-0000-0000-000000000000';
@@ -160,7 +157,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     }
 
     #[Test]
-    public function replies_are_emitted_as_comment_nodes_when_crawler_enabled(): void
+    public function replies_are_emitted_as_comment_nodes_by_default(): void
     {
         $this->extension('flarum-likes');
         $this->seedThread();
@@ -180,6 +177,18 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         // Google requires `datePublished` on Comment nodes (ISO 8601).
         $this->assertNotEmpty($first['datePublished'] ?? null);
         $this->assertSame(Carbon::parse($first['datePublished'])->toIso8601String(), $first['datePublished']);
+    }
+
+    /** `posts.number` is nullable, and imported posts may not have one. */
+    #[Test]
+    public function a_reply_without_a_number_links_to_the_discussion(): void
+    {
+        $this->seedThread();
+        $this->database()->table('posts')->where('id', 2)->update(['number' => null]);
+
+        $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
+
+        $this->assertContains('http://localhost/d/1-bake-bread#post-2', array_column($entry['comment'] ?? [], 'url'));
     }
 
     /**
@@ -527,31 +536,6 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->database()->table('seo_meta')->where('object_id', 1)->update(['open_graph_image' => null]);
         $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
         $this->assertSame('http://localhost/assets/files/op-thumb.webp', $entry['image'] ?? null);
-    }
-
-    #[Test]
-    public function crawler_limit_caps_within_the_window(): void
-    {
-        $this->setting('seo_post_crawler_limit', '1');
-        $this->seedThread(long: true);
-
-        $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread?page=3'), 'DiscussionForumPosting');
-        $this->assertSame(['Window post 41.'], array_column($entry['comment'] ?? [], 'text'));
-    }
-
-    public static function nonPositiveLimits(): array
-    {
-        return [['0'], ['-1']];
-    }
-
-    #[Test]
-    #[DataProvider('nonPositiveLimits')]
-    public function non_positive_limit_means_whole_window(string $limit): void
-    {
-        $this->setting('seo_post_crawler_limit', $limit);
-        $this->seedThread(long: true);
-
-        $this->assertWindow($this->fetchForumHtml('/d/1-bake-bread?page=3'), range(41, 60));
     }
 
     /**
