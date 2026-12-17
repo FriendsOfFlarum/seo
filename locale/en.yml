@@ -30,7 +30,7 @@ fof-seo:
         mode_main_title: Opening post markup (default)
         mode_main_help: Includes the opening post where it is shown. With Best Answer enabled, the accepted answer is also included where it appears.
         mode_all_title: Include replies in discussion markup
-        mode_all_help: Adds the replies shown on each discussion page to its structured data, including their like and upvote counts when available. A positive crawler limit caps replies per page. A limit of zero or less includes the whole page.
+        mode_all_help: Adds the replies shown on each discussion page to its structured data, including their like and upvote counts when available.
         question: Do you want to enable this feature?
         switch_label: Include replies shown on each page
 

@@ -32,9 +32,9 @@ use Psr\Http\Message\ServerRequestInterface;
 /**
  * Tests the optional fof/best-answer integration.
  *
- * When the "crawl all posts" setting (`seo_post_crawler`) is enabled and a
- * discussion lives in a Q&A tag, the DiscussionBestAnswerPage driver emits a
- * schema.org `QAPage` describing the question and its answers — instead of the
+ * When a discussion in a Q&A tag has an answer to mark up on the page (the
+ * accepted one, or a reply with `seo_post_crawler` on), the
+ * DiscussionBestAnswerPage driver emits a schema.org `QAPage` — instead of the
  * regular `DiscussionForumPosting`. This is what lets Google show the accepted
  * answer in search results, so the structure matters.
  */
@@ -266,7 +266,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * A deleted answer author still yields a "[deleted]" Person (with a name,
+     * An answer author who can't be found still yields a Person (with a name,
      * no url) rather than omitting `author` — `author.name` is required, and an
      * omitted author trips "Missing field 'author' (in suggestedAnswer)".
      */
@@ -305,7 +305,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
 
     /**
      * The question author (`mainEntity.author`) follows the same rule: a
-     * deleted starter still yields a "[deleted]" Person (name, no url).
+     * starter who can't be found still yields a Person (name, no url).
      */
     #[Test]
     public function question_by_deleted_user_still_has_a_named_author(): void
@@ -919,10 +919,8 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * Even with the post crawler OFF, a Q&A discussion that has an accepted
-     * best answer should emit a QAPage with that answer as `acceptedAnswer`.
-     * The best-answer post is already loaded, so this is cheap and gives Google
-     * the richest result for Q&A threads without enabling full post crawling.
+     * The accepted answer is marked up with the post crawler off too, on the
+     * pages that show it.
      */
     #[Test]
     public function qa_discussion_with_accepted_answer_emits_qapage_even_with_crawler_off(): void
@@ -943,8 +941,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->assertSame('Answer', $accepted['@type'] ?? null);
         $this->assertStringContainsString('Use flour, water and yeast.', $accepted['text'] ?? '');
 
-        // With the crawler off we only surface the accepted answer, not the
-        // full thread of suggested answers (that is the crawler-on behaviour).
+        // Suggested answers need the crawler on.
         $this->assertArrayNotHasKey('suggestedAnswer', $qaPage['mainEntity']);
     }
 
@@ -998,6 +995,47 @@ class BestAnswerPageTest extends ForumHtmlTestCase
                 }
             }
         }
+    }
+
+    #[Test]
+    public function a_hidden_accepted_answer_on_another_page_is_not_marked_up(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+        $this->database()->table('posts')->where('discussion_id', 1)->where('number', 45)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+
+        $html = $this->fetchForumHtml('/d/1-long', 1);
+        $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
+        $this->assertStringNotContainsString('Answer 44.', (string) json_encode($this->findSchemaEntry($html, 'DiscussionForumPosting')));
+    }
+
+    #[Test]
+    public function an_off_page_answer_the_api_could_not_render_is_not_rendered_again(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
+            foreach ($document->payload['apiDocument']->included as $resource) {
+                if ($resource->type === 'posts' && ($resource->attributes->number ?? null) === 45) {
+                    $resource->attributes->renderFailed = true;
+                }
+            }
+        }, 10));
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+
+        $html = $this->fetchForumHtml('/d/1-long');
+        $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
+        $this->assertNotNull($this->findSchemaEntry($html, 'DiscussionForumPosting'));
+    }
+
+    #[Test]
+    public function answers_are_counted_in_full_when_the_question_is_hidden(): void
+    {
+        $this->seedQnaDiscussion(['comment_count' => 2]);
+        $this->database()->table('posts')->where('id', 1)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-how-do-i-bake-bread'), 'QAPage')['mainEntity'] ?? [];
+        $this->assertArrayHasKey('acceptedAnswer', $question);
+        $this->assertSame(2, $question['answerCount']);
     }
 
     #[Test]

@@ -137,8 +137,7 @@ class DiscussionPage implements PageDriverInterface
     }
 
     /**
-     * Reuse the normal posting schema for unanswered Q&A discussions. Reply
-     * media already inspected by the Q&A driver avoids a second render/query.
+     * Reuse the normal posting schema for unanswered Q&A discussions.
      * Supplied replies are restricted to the current window and crawler limit.
      *
      * @param Collection<int, covariant Post>|null $replies
@@ -210,7 +209,7 @@ class DiscussionPage implements PageDriverInterface
             $properties->setSchemaJson('dateModified', $dateModified);
         }
 
-        $replyCount = max(0, $discussion->comment_count - 1);
+        $replyCount = $window->replyCount($discussion);
         $properties->setSchemaJson('commentCount', $replyCount);
 
         $interactionStatistic = [

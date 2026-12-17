@@ -221,7 +221,7 @@ class DiscussionBestAnswerPage implements PageDriverInterface
         $mainEntity = [
             '@type'       => 'Question',
             'name'        => $seoMeta->title,
-            'answerCount' => max(0, $discussion->comment_count - 1),
+            'answerCount' => $window->replyCount($discussion),
         ];
 
         if ($questionPublished !== null) {

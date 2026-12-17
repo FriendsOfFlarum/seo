@@ -56,7 +56,8 @@ collection. It now filters replies within the current page window and
 crawler limit. Replies outside the window are dropped. With a custom
 discussion view, no replies are emitted. Pass it the discussion returned by
 `$this->context->resolve($request)`: one loaded another way isn't tied to the
-page, so it gets no replies.
+page, so it gets no replies, and its opening post and author are looked up as
+a guest.
 
 `DiscussionPage` and `DiscussionBestAnswerPage` no longer use the
 `LoadsMentionRelations` trait, so a subclass that called

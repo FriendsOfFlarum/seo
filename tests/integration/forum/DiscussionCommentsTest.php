@@ -28,7 +28,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * When "crawl all posts" is enabled, a discussion's replies are exposed as
+ * With post crawling on, the replies shown on a discussion page are exposed as
  * schema.org `Comment` nodes on the `DiscussionForumPosting`, each carrying a
  * `LikeAction` upvote count. The count is sourced from flarum/likes or, when
  * present, fof/gamification's votes — restoring the per-reply approval signal
@@ -292,9 +292,12 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     {
         $this->extension('flarum-likes');
         $this->seedThread(long: true);
+        $this->prepareDatabase(['seo_meta' => [['object_type' => 'discussions', 'object_id' => 1, 'title' => 'Bread', 'description' => 'Excerpt', 'open_graph_image' => 'https://example.com/a.png', 'created_at' => Carbon::now(), 'updated_at' => Carbon::now()]]]);
         $this->database()->table('posts')->where('id', 1)->update(['edited_at' => Carbon::now()->addDay()]);
         $this->database()->table('post_likes')->insert(['post_id' => 1, 'user_id' => 3]);
-        $this->prepareDatabase(['seo_meta' => [['object_type' => 'discussions', 'object_id' => 1, 'title' => 'Bread', 'description' => 'Excerpt', 'open_graph_image' => 'https://example.com/a.png', 'created_at' => Carbon::now(), 'updated_at' => Carbon::now()]]]);
+
+        $pageOne = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
+        $this->assertSame('https://example.com/a.png', $pageOne['image'] ?? null);
 
         $html = $this->fetchForumHtml('/d/1-bake-bread?page=3');
         $posting = $this->findSchemaEntry($html, 'DiscussionForumPosting');
@@ -346,11 +349,41 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     {
         $this->seedThread();
         $this->database()->table('posts')->where('id', 1)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+        // As core refreshes it when a post is hidden.
+        $this->database()->table('discussions')->where('id', 1)->update(['comment_count' => 2]);
 
         $posting = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread', $viewer), 'DiscussionForumPosting');
         $this->assertNotNull($posting);
         $this->assertStringNotContainsString('The question.', (string) json_encode($posting));
         $this->assertSame(['The popular reply.', 'Another reply.'], array_column($posting['comment'] ?? [], 'text'));
+        $this->assertSame(2, $posting['commentCount']);
+    }
+
+    #[Test]
+    public function later_pages_count_every_reply_when_the_opening_post_is_hidden(): void
+    {
+        $this->seedThread(long: true);
+        $this->database()->table('posts')->where('id', 1)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+        $this->database()->table('discussions')->where('id', 1)->update(['comment_count' => 62]);
+
+        $posting = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread?page=2'), 'DiscussionForumPosting');
+        $this->assertSame(62, $posting['commentCount'] ?? null);
+    }
+
+    #[Test]
+    public function a_hidden_opening_post_stays_out_when_the_discussion_view_is_replaced(): void
+    {
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
+            $document->content = '<p>Custom discussion body.</p>';
+        }, 10));
+        $this->seedThread();
+        $this->database()->table('posts')->where('id', 1)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+        $this->database()->table('discussions')->where('id', 1)->update(['comment_count' => 2]);
+
+        $posting = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread', 1), 'DiscussionForumPosting');
+        $this->assertNotNull($posting);
+        $this->assertArrayNotHasKey('text', $posting);
+        $this->assertSame(2, $posting['commentCount']);
     }
 
     /**
@@ -761,11 +794,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->assertSame(3, $stat['userInteractionCount'] ?? null, 'Likes and gamification upvotes should be summed.');
     }
 
-    /**
-     * Replies on the page take their bodies from core's payload, so fof/seo
-     * renders none of them; this guards that building the markup over replies
-     * with post, user and (with tags) tag mentions adds no per-reply queries.
-     */
+    /** Tag mentions load through a relation of their own, so both setups count. */
     #[Test]
     #[DataProvider('withAndWithoutTags')]
     public function rendering_replies_does_not_look_up_their_mentions_one_by_one(bool $tags): void

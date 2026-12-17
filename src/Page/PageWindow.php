@@ -49,6 +49,7 @@ final class PageWindow
 
     /** @var Collection<int, CommentPost>|null */
     private ?Collection $window = null;
+    private bool $openingPostCounted = false;
 
     /** @var array<int, User|null> */
     private array $loadedUsers = [];
@@ -102,14 +103,28 @@ final class PageWindow
         if ($this->window === null) {
             $position = array_flip($this->pagePostIds);
 
-            $this->window = $discussion->posts()->whereIn('posts.id', $this->pagePostIds)
+            $posts = $discussion->posts()->whereIn('posts.id', array_filter([...$this->pagePostIds, $discussion->first_post_id]))
                 ->get(['posts.id', 'posts.number', 'posts.type', 'posts.user_id', 'posts.created_at', 'posts.edited_at', 'posts.hidden_at', 'posts.is_private'])
-                ->filter(fn (Post $post) => $post instanceof CommentPost && self::eligible($post))
+                ->filter(fn (Post $post) => $post instanceof CommentPost && self::eligible($post));
+
+            $this->openingPostCounted = $posts->contains('id', $discussion->first_post_id);
+            $this->window = $posts->filter(fn (CommentPost $post) => isset($position[$post->id]))
                 ->sortBy(fn (CommentPost $post) => $position[$post->id])
                 ->values();
         }
 
         return $this->window;
+    }
+
+    /** Core's comment count leaves out hidden and private posts, so the opening post isn't always in it. */
+    public function replyCount(Discussion $discussion): int
+    {
+        $openingPost = $this->firstPost($discussion);
+        if ($openingPost === null) {
+            $this->posts($discussion);
+        }
+
+        return max(0, $discussion->comment_count - ($openingPost !== null || $this->openingPostCounted ? 1 : 0));
     }
 
     private function payloadBody(Post $post): ?string
@@ -170,6 +185,12 @@ final class PageWindow
             $post = $this->posts($discussion)->find($id);
 
             return $post !== null && $this->payloadBody($post) !== null ? $post : null;
+        }
+
+        // The preview shows core's body, so one core couldn't give isn't rendered here instead.
+        $attributes = $this->posts[$id]->attributes ?? null;
+        if ($attributes !== null && (!is_string($attributes->contentHtml ?? null) || ($attributes->renderFailed ?? false) !== false)) {
+            return null;
         }
 
         return $this->firstPost($discussion) !== null ? $this->loadPost($discussion, $id) : null;
@@ -300,7 +321,7 @@ final class PageWindow
         $renderable = $posts->map(function (CommentPost $post) use ($discussion) {
             $model = clone $post;
             $model->setRelation('discussion', $discussion);
-            $model->setRelation('user', $this->loadedUsers[$model->user_id] ?? null);
+            $model->setRelation('user', $model->user_id === null ? null : $this->loadedUsers[$model->user_id] ?? null);
 
             return $model;
         });

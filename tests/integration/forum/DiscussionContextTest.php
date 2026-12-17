@@ -48,7 +48,7 @@ class DiscussionContextTest extends ForumHtmlTestCase
             'long page 3 with gamification' => [true, false, true, true, true, true, 6, true, false, false, '/d/1-topic?page=3', false, true],
             'long near with gamification'   => [true, false, true, true, true, true, 6, true, false, false, '/d/1-topic/40', false, true],
             'long page 3 without integrations' => [true, false, false, false, false, false, 3, true, false, false, '/d/1-topic?page=3', false, true],
-            'long page 3 crawl off' => [false, false, false, false, false, false, 2, true, false, false, '/d/1-topic?page=3', false, true],
+            'long page 3 crawl off' => [false, false, false, false, false, false, 3, true, false, false, '/d/1-topic?page=3', false, true],
         ];
     }
 

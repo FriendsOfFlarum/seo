@@ -22,9 +22,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * `author` (and `author.name`) are REQUIRED on DiscussionForumPosting and on
  * each Comment — omitting them is a critical error that blocks rich results.
  * So a deleted user still yields a Person, named with the localized "[deleted]"
- * label, just without a profile `url` (which is only recommended, and which a
- * removed account no longer has). This keeps the markup GDPR-safe — "[deleted]"
- * carries no personal data — while satisfying Google's required fields.
+ * label, or "Unknown author" when the account can't be found or seen, just
+ * without a profile `url` (which is only recommended, and which a removed
+ * account no longer has). This keeps the markup GDPR-safe — neither label
+ * carries personal data — while satisfying Google's required fields.
  */
 class AuthorSchema
 {
