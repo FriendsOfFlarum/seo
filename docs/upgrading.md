@@ -32,6 +32,23 @@ required; Composer refuses older versions next to FoF SEO):
 
 See [Noindex, the sitemap and robots.txt](sitemap-and-robots.md#noindex-the-sitemap-and-robotstxt).
 
+### For forum admins: replies in structured data
+
+**Include replies** (previously "Discussion post crawl settings") is now on by
+default, so discussion pages also describe the replies they show to search
+engines. If you saved a choice before, it is kept. Opening the old dialog
+without changing anything saved nothing, so replies are included then too. To
+leave them out, turn the setting off under *SEO settings → Structured data*.
+
+The `seo_post_crawler_limit` setting is gone, and a saved value is ignored: a
+page describes all the replies it shows, which Flarum limits to 20.
+
+### For forum admins: forum keywords
+
+The **Forum keywords** setting and the `keywords` meta tag it added to the
+discussion list are gone: Google ignores the tag. Keywords set on a single
+item in the [Configure SEO dialog](meta-management.md) are still output.
+
 ### For developers: page drivers
 
 If you extend one of FoF SEO's page drivers and override its constructor:
@@ -52,8 +69,7 @@ Pass it through when overriding the constructor. This internal service shares
 lookups between the drivers for a single request.
 
 `DiscussionPage::buildForumPosting()` still accepts an optional `$replies`
-collection. It now filters replies within the current page window and
-crawler limit. Replies outside the window are dropped. With a custom
+collection. It now filters replies within the current page window. Replies outside the window are dropped. With a custom
 discussion view, no replies are emitted. Pass it the discussion returned by
 `$this->context->resolve($request)`: one loaded another way isn't tied to the
 page, so it gets no replies, and its opening post and author are looked up as

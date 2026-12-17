@@ -24,16 +24,6 @@ fof-seo:
         cta: Do the health-check!
 
     modals:
-      crawl_post:
-        title: Post crawl settings
-        intro: <b>Read this dialog carefully.</b> This function will only be executed on a page refresh on a discussion. You can always change this option later.
-        mode_main_title: Opening post markup (default)
-        mode_main_help: Includes the opening post where it is shown. With Best Answer enabled, the accepted answer is also included where it appears.
-        mode_all_title: Include replies in discussion markup
-        mode_all_help: Adds the replies shown on each discussion page to its structured data, including their like and upvote counts when available.
-        question: Do you want to enable this feature?
-        switch_label: Include replies shown on each page
-
       dofollow:
         title: Do-follow list
         intro: Enter the <b>hostnames</b> of the domains you want to add to the do-follow list.
@@ -47,17 +37,13 @@ fof-seo:
         label: Search results
       social:
         label: Social sharing
+      structured_data:
+        label: Structured data
+        description: Search engines read this to understand your discussions and show them as forum results.
       links:
         label: Links
 
     settings:
-      keywords:
-        heading: Forum keywords
-        help: Enter one or more keywords that describes your forum.
-        placeholder: Add a few keywords
-        comma_note: "Note: Separate keywords with a comma."
-        example: "Example: flarum, web development, forum, apples, security"
-
       info:
         overview: This page contains some other settings from around the admin area. However, it's good to have a good overview about these settings. Do not forget to do the SEO check.
 
@@ -72,10 +58,9 @@ fof-seo:
         help_size: Use a landscape PNG or JPEG image of 1200x630 pixels.
         help_usage: This image will be used by Social Media when a user shares a page on your website (Facebook, X (formerly Twitter), Reddit). Without one, the forum's app icon is used, with a small card on X.
 
-      crawl:
-        heading: Discussion post crawl settings
-        help: This is an important setting about crawling your discussion posts in search results.
-        button: Setup post crawl settings
+      structured_data:
+        replies_label: Include replies
+        replies_help: Describe the replies on each discussion page too, with their likes and upvotes where available. When off, only the opening post and any accepted answer are described.
 
       indexing:
         heading: Indexing controls
@@ -162,20 +147,10 @@ fof-seo:
             reason_too_short: Your forum description is lower then 20 characters. Please expand it for better search results.
             button: Update description
 
-          keywords:
-            label: Checks whether your forum has keywords set up
-            reason: You did not set up a forum keywords yet!
-            button: Update keywords
-
           ssl:
             label: Checks whether your site has a secure connection available (SSL/TLS)
             reason: Your forum does not force a SSL/TLS connection (a secure connection to your website). Most search engines won't index your website or lower your ranking if you have no secure connection available.
             button: How to set up SSL
-
-          crawl:
-            label: Review discussion post crawl settings
-            reason: You will need to review this setting to pass.
-            button: Review post settings
 
           social_media:
             label: Set Up a social media image

@@ -31,9 +31,7 @@ export default class HealthCheck extends Page {
           </thead>
           <tbody>
             {this.forumDescription()}
-            {this.forumKeywords()}
             {this.siteUsesSSL()}
-            {this.discussionPostSet()}
             {this.socialMediaImage()}
             {this.hasSitemap()}
             {this.hasRobotsTxt()}
@@ -72,22 +70,6 @@ export default class HealthCheck extends Page {
     );
   }
 
-  forumKeywords() {
-    const keywords = this.settings.forum_keywords;
-    const passed: PassState = typeof keywords !== 'undefined' && keywords !== '';
-    const reason = app.translator.trans('fof-seo.admin.pages.health.checks.keywords.reason');
-
-    return (
-      <tr>
-        <td>
-          {app.translator.trans('fof-seo.admin.pages.health.checks.keywords.label')}
-          {this.notPassedError(passed, reason, app.translator.trans('fof-seo.admin.pages.health.checks.keywords.button'), this.settingsUrl())}
-        </td>
-        {this.passed(passed)}
-      </tr>
-    );
-  }
-
   siteUsesSSL() {
     const passed: PassState = app.forum.attribute<string>('baseUrl').indexOf('https://') >= 0 ? true : 'must';
 
@@ -103,25 +85,6 @@ export default class HealthCheck extends Page {
               id: 'fof-seo',
               tab: 'ssl',
             })
-          )}
-        </td>
-        {this.passed(passed)}
-      </tr>
-    );
-  }
-
-  discussionPostSet() {
-    const passed: PassState = typeof this.settings.seo_reviewed_post_crawler !== 'undefined';
-
-    return (
-      <tr>
-        <td>
-          {app.translator.trans('fof-seo.admin.pages.health.checks.crawl.label')}
-          {this.notPassedError(
-            passed,
-            app.translator.trans('fof-seo.admin.pages.health.checks.crawl.reason'),
-            app.translator.trans('fof-seo.admin.pages.health.checks.crawl.button'),
-            this.settingsUrl()
           )}
         </td>
         {this.passed(passed)}

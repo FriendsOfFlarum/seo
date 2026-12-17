@@ -80,7 +80,8 @@ class DiscussionPage implements PageDriverInterface
             // A `#post-{id}` fragment keeps each comment URL unique even when
             // post `number` collides on old discussions (Google requires
             // unique URLs across comment items).
-            'url'           => $this->urlGenerator->to('forum')->route('discussion', ['id' => $this->slugManager->forResource(FlarumDiscussion::class)->toSlug($discussion), 'near' => $post->number]).'#post-'.$post->id,
+            // A null `near` can't be routed, so it is left out.
+            'url'           => $this->urlGenerator->to('forum')->route('discussion', array_filter(['id' => $this->slugManager->forResource(FlarumDiscussion::class)->toSlug($discussion), 'near' => $post->number])).'#post-'.$post->id,
         ] + $media;
 
         // When the reply itself was last edited; omitted if never.
@@ -138,7 +139,7 @@ class DiscussionPage implements PageDriverInterface
 
     /**
      * Reuse the normal posting schema for unanswered Q&A discussions.
-     * Supplied replies are restricted to the current window and crawler limit.
+     * Supplied replies are restricted to the current window.
      *
      * @param Collection<int, covariant Post>|null $replies
      * @param array<int, array<string, mixed>> $replyMedia
@@ -192,9 +193,8 @@ class DiscussionPage implements PageDriverInterface
         }
 
         $window = $this->context->window($discussion);
-        $crawl = $this->settingsRepositoryInterface->get('seo_post_crawler', 0) == 1;
-        $limit = (int) $this->settingsRepositoryInterface->get('seo_post_crawler_limit', 100);
-        $pageReplies = $crawl ? $window->replies($discussion, $limit) : new Collection();
+        $crawl = (bool) $this->settingsRepositoryInterface->get('seo_post_crawler');
+        $pageReplies = $crawl ? $window->replies($discussion) : new Collection();
         if ($replies !== null) {
             $pageReplies = $pageReplies->whereIn('id', $replies->modelKeys());
         }

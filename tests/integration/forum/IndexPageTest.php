@@ -47,6 +47,14 @@ class IndexPageTest extends ForumHtmlTestCase
     }
 
     #[Test]
+    public function a_keywords_setting_saved_by_an_earlier_version_is_not_output(): void
+    {
+        $this->setting('forum_keywords', 'forum, examples');
+
+        $this->assertNull($this->findMetaByName($this->fetchForumHtml('/'), 'keywords'));
+    }
+
+    #[Test]
     public function index_page_emits_open_graph_tags(): void
     {
         $html = $this->fetchForumHtml('/');

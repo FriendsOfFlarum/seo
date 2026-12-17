@@ -61,10 +61,8 @@ return [
       ->command(Console\FixSvgSocialImagesCommand::class),
 
     (new Extend\Settings())
-      // Caps the replies marked up per page when the post crawler is enabled.
-      ->default('seo_post_crawler_limit', 100)
       // The admin page counts a setting with no value as an unsaved change.
-      ->default('forum_keywords', '')
+      ->default('seo_post_crawler', true)
       ->default('seo_twitter_card_size', 'large')
       ->default('seo_noindex_profiles', false),
 

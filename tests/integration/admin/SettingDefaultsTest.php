@@ -28,7 +28,7 @@ class SettingDefaultsTest extends TestCase
 
         $settings = $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->all();
 
-        $this->assertSame('', $settings['forum_keywords'] ?? null);
+        $this->assertTrue($settings['seo_post_crawler'] ?? null);
         $this->assertSame('large', $settings['seo_twitter_card_size'] ?? null);
         $this->assertArrayHasKey('seo_noindex_profiles', $settings);
     }
