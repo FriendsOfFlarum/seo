@@ -992,18 +992,23 @@ class BestAnswerPageTest extends ForumHtmlTestCase
                 return $xml;
             }
         );
+        // Core deletes expired tokens on a random 2% of requests.
+        $loggedQueries = fn () => array_values(array_filter(
+            array_column($this->database()->getQueryLog(), 'query'),
+            fn (string $sql) => !str_starts_with($sql, 'delete from')
+        ));
         $this->database()->enableQueryLog();
         $this->database()->flushQueryLog();
         $plainHtml = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
-        $plainQueries = count($this->database()->getQueryLog());
+        $plainQueries = $loggedQueries();
         $plainRenders = array_count_values($renders);
 
         $this->database()->table('tags')->where('id', self::QNA_TAG_ID)->update(['is_qna' => true]);
         $renders = [];
         $this->database()->flushQueryLog();
         $html = $this->assertForumPostingFallback();
-        $fallbackQueries = count($this->database()->getQueryLog());
-        $this->assertLessThanOrEqual($plainQueries, $fallbackQueries, "Plain: $plainQueries; fallback: $fallbackQueries");
+        $fallbackQueries = $loggedQueries();
+        $this->assertLessThanOrEqual(count($plainQueries), count($fallbackQueries), "Extra queries:\n".implode("\n", array_diff($fallbackQueries, $plainQueries)));
         $this->assertSame($plainRenders, array_count_values($renders), 'Fallback must not format posts twice.');
         $this->assertSame($this->findSchemaEntry($plainHtml, 'DiscussionForumPosting'), $this->findSchemaEntry($html, 'DiscussionForumPosting'));
     }
