@@ -67,7 +67,7 @@ class DiscussionPage implements PageDriverInterface
      *
      * @return array<string, mixed>|null
      */
-    private function commentSchema(CommentPost $post, FlarumDiscussion $discussion, bool $showApproval, array $media, array $author): ?array
+    private function commentSchema(CommentPost $post, FlarumDiscussion $discussion, ?int $approvals, array $media, array $author): ?array
     {
         if ($media === []) {
             return null;
@@ -91,11 +91,11 @@ class DiscussionPage implements PageDriverInterface
 
         $comment['author'] = $author;
 
-        if ($showApproval) {
+        if ($approvals !== null) {
             $comment['interactionStatistic'] = [
                 '@type'                => 'InteractionCounter',
                 'interactionType'      => 'https://schema.org/LikeAction',
-                'userInteractionCount' => $this->approvalCount($post),
+                'userInteractionCount' => $approvals,
             ];
         }
 
@@ -148,7 +148,6 @@ class DiscussionPage implements PageDriverInterface
     {
         $discussionSlug = $this->slugManager->forResource(FlarumDiscussion::class)->toSlug($discussion);
         $tagsEnabled = $this->extensionManager->isEnabled('flarum-tags');
-        $enableLikes = $this->extensionManager->isEnabled('flarum-likes');
         $enableGamification = $this->extensionManager->isEnabled('fof-gamification');
         /** @var Collection<int, Tag> $discussionTags */
         $discussionTags = $tagsEnabled ? $discussion->tags : new Collection();
@@ -229,7 +228,6 @@ class DiscussionPage implements PageDriverInterface
             ];
         }
 
-        $showApproval = $enableLikes || $enableGamification;
         if ($firstPost === null) {
             foreach (['text', 'image', 'video', 'description'] as $field) {
                 $properties->removeSchemaJson($field);
@@ -241,11 +239,11 @@ class DiscussionPage implements PageDriverInterface
                 }
             }
 
-            if ($showApproval) {
+            if (($approvals = $window->approvalCount($firstPost)) !== null) {
                 $interactionStatistic[] = [
                     '@type'                => 'InteractionCounter',
                     'interactionType'      => 'https://schema.org/LikeAction',
-                    'userInteractionCount' => $this->approvalCount($firstPost),
+                    'userInteractionCount' => $approvals,
                 ];
             }
         }
@@ -256,7 +254,7 @@ class DiscussionPage implements PageDriverInterface
             ->map(fn (CommentPost $post) => $this->commentSchema(
                 $post,
                 $discussion,
-                $showApproval,
+                $window->approvalCount($post),
                 $window->media($post),
                 $window->author($this->authorSchema, $post->user_id)
             ))
@@ -291,10 +289,5 @@ class DiscussionPage implements PageDriverInterface
         if ($tagsEnabled && $this->indexability->tagsNoindexed($discussionTags)) {
             $properties->addRobotsDirectives(['noindex']);
         }
-    }
-
-    private function approvalCount(Post $post): int
-    {
-        return (int) $post->getAttribute('likes_count') + (int) $post->getAttribute('upvotes_count');
     }
 }

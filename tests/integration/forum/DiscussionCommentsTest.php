@@ -16,6 +16,7 @@ use Flarum\Discussion\Discussion;
 use Flarum\Extend;
 use Flarum\Formatter\Formatter;
 use Flarum\Frontend\Document;
+use Flarum\Group\Group;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
@@ -29,8 +30,9 @@ use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Unless the admin turns it off, the replies shown on a discussion page are
- * schema.org `Comment` nodes on the `DiscussionForumPosting`. With flarum/likes
- * or fof/gamification enabled, each carries a `LikeAction` count (GH #130).
+ * schema.org `Comment` nodes on the `DiscussionForumPosting`. With flarum/likes,
+ * or fof/gamification votes the visitor may see, each carries a `LikeAction`
+ * count (GH #130).
  */
 class DiscussionCommentsTest extends ForumHtmlTestCase
 {
@@ -736,6 +738,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     {
         $this->extension('fof-gamification');
         $this->seedThread();
+        $this->letGuestsSeeEveryVote();
 
         // Post 2: two upvotes (+1) and one downvote (-1) => upvoteCount 2.
         $this->database()->table('post_votes')->insert([
@@ -761,6 +764,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->extension('flarum-likes');
         $this->extension('fof-gamification');
         $this->seedThread();
+        $this->letGuestsSeeEveryVote();
 
         // Post 2: one like + two upvotes (one downvote ignored) => 1 + 2 = 3.
         $this->database()->table('post_likes')->insert([
@@ -776,6 +780,98 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
 
         $stat = $entry['comment'][0]['interactionStatistic'] ?? null;
         $this->assertSame(3, $stat['userInteractionCount'] ?? null, 'Likes and gamification upvotes should be summed.');
+    }
+
+    private function letGuestsSeeEveryVote(): void
+    {
+        $this->setting('fof-gamification.firstPostOnly', '0');
+        $this->prepareDatabase(['group_permission' => [['permission' => 'discussion.canSeeVotes', 'group_id' => Group::GUEST_ID]]]);
+    }
+
+    private function seedVotes(): void
+    {
+        $this->database()->table('post_votes')->insert([
+            ['post_id' => 1, 'user_id' => 3, 'value' => 1],
+            ['post_id' => 2, 'user_id' => 2, 'value' => 1],
+        ]);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function likeStatistic(?array $node): ?array
+    {
+        $stats = $node['interactionStatistic'] ?? [];
+        foreach (isset($stats['@type']) ? [$stats] : $stats as $stat) {
+            if (($stat['interactionType'] ?? null) === 'https://schema.org/LikeAction') {
+                return $stat;
+            }
+        }
+
+        return null;
+    }
+
+    #[Test]
+    public function upvotes_are_left_out_for_a_visitor_who_cannot_see_votes(): void
+    {
+        $this->extension('fof-gamification');
+        $this->setting('fof-gamification.firstPostOnly', '0');
+        $this->seedThread();
+        $this->seedVotes();
+
+        $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
+
+        $this->assertNotNull($entry);
+        $this->assertNull($this->likeStatistic($entry));
+        $this->assertCount(2, $entry['comment'] ?? []);
+        $this->assertArrayNotHasKey('interactionStatistic', $entry['comment'][0]);
+    }
+
+    #[Test]
+    public function only_likes_are_counted_for_a_visitor_who_cannot_see_votes(): void
+    {
+        $this->extension('flarum-likes');
+        $this->extension('fof-gamification');
+        $this->setting('fof-gamification.firstPostOnly', '0');
+        $this->seedThread();
+        $this->seedVotes();
+        $this->database()->table('post_likes')->insert([['post_id' => 2, 'user_id' => 3]]);
+
+        $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
+
+        $this->assertSame(0, $this->likeStatistic($entry)['userInteractionCount'] ?? null);
+        $this->assertSame(1, $this->likeStatistic($entry['comment'][0] ?? null)['userInteractionCount'] ?? null);
+    }
+
+    #[Test]
+    public function reply_upvotes_are_left_out_when_votes_are_on_the_opening_post_only(): void
+    {
+        $this->extension('fof-gamification');
+        $this->seedThread();
+        $this->prepareDatabase(['group_permission' => [['permission' => 'discussion.canSeeVotes', 'group_id' => Group::GUEST_ID]]]);
+        $this->seedVotes();
+
+        $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
+
+        $this->assertSame(1, $this->likeStatistic($entry)['userInteractionCount'] ?? null);
+        $this->assertCount(2, $entry['comment'] ?? []);
+        $this->assertArrayNotHasKey('interactionStatistic', $entry['comment'][0]);
+    }
+
+    #[Test]
+    public function upvotes_follow_the_permissions_of_the_visitor(): void
+    {
+        $this->extension('fof-gamification');
+        $this->setting('fof-gamification.firstPostOnly', '0');
+        $this->seedThread();
+        $this->prepareDatabase(['group_permission' => [['permission' => 'discussion.canSeeVotes', 'group_id' => Group::MEMBER_ID]]]);
+        $this->seedVotes();
+
+        $guest = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
+        $member = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread', 3), 'DiscussionForumPosting');
+
+        $this->assertNull($this->likeStatistic($guest));
+        $this->assertArrayNotHasKey('interactionStatistic', $guest['comment'][0] ?? []);
+        $this->assertSame(1, $this->likeStatistic($member)['userInteractionCount'] ?? null);
+        $this->assertSame(1, $this->likeStatistic($member['comment'][0] ?? null)['userInteractionCount'] ?? null);
     }
 
     /** Tag mentions load through a relation of their own, so both setups count. */

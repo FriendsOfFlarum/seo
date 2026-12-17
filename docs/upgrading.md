@@ -43,6 +43,13 @@ leave them out, turn the setting off under *SEO settings → Structured data*.
 The `seo_post_crawler_limit` setting is gone, and a saved value is ignored: a
 page describes all the replies it shows, which Flarum limits to 20.
 
+### For forum admins: upvote counts
+
+With fof/gamification, upvotes are now counted only where the visitor may see
+them: groups with its "See up/down vote count" permission, and only on the
+opening post while votes are limited to it. Grant the permission to guests to
+keep upvotes in what search engines see. Likes are counted as before.
+
 ### For forum admins: forum keywords
 
 The **Forum keywords** setting and the `keywords` meta tag it added to the
