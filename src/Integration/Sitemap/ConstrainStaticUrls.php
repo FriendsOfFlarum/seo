@@ -15,8 +15,7 @@ use FoF\Seo\Indexability\IndexabilityPolicy;
 use Illuminate\Support\Collection;
 
 /**
- * fof/sitemap query modifier: leaves out the homepage while it shows a
- * fof/pages Page fof/seo marks noindex.
+ * fof/sitemap query modifier: leaves out a noindexed homepage.
  */
 class ConstrainStaticUrls
 {

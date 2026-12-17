@@ -44,6 +44,7 @@ class SitemapPagesIndexabilityTest extends ForumHtmlTestCase
             ],
             'seo_meta' => [
                 ['object_type' => 'pages', 'object_id' => 1, 'robots_noindex' => true, 'created_at' => $now, 'updated_at' => $now],
+                ['object_type' => 'pages', 'object_id' => 3, 'robots_noindex' => true, 'created_at' => $now, 'updated_at' => $now],
                 // A discussion row with the same ID must not affect Page 2.
                 ['object_type' => 'discussions', 'object_id' => 2, 'robots_noindex' => true, 'created_at' => $now, 'updated_at' => $now],
             ],
@@ -77,6 +78,7 @@ class SitemapPagesIndexabilityTest extends ForumHtmlTestCase
         return [
             'noindexed page'                 => ['/pages/home', 1, false],
             'indexable page'                 => ['/pages/home', 2, true],
+            'noindexed page guests can\'t see' => ['/pages/home', 3, true],
             'discussion list, page leftover' => ['/all', 1, true],
         ];
     }
