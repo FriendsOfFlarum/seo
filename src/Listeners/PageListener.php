@@ -404,7 +404,10 @@ class PageListener
             }, $graph),
         ];
 
-        return '<script type="application/ld+json">'.json_encode($document).'</script>';
+        // The same flags as core's @json, for JSON inside a script element.
+        $json = json_encode($document, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+
+        return '<script type="application/ld+json">'.$json.'</script>';
     }
 
     /**

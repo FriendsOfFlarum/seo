@@ -1118,18 +1118,25 @@ class BestAnswerPageTest extends ForumHtmlTestCase
                 return $xml;
             }
         );
+        // Core deletes expired tokens on a random 2% of requests.
+        $loggedQueries = fn () => array_count_values(preg_grep(
+            '/^delete from \W?\w*(access|email|password|registration)_tokens\b/',
+            array_column($this->database()->getQueryLog(), 'query'),
+            PREG_GREP_INVERT
+        ));
         $this->database()->enableQueryLog();
         $this->database()->flushQueryLog();
         $plainHtml = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
-        $plainQueries = count($this->database()->getQueryLog());
+        $plainQueries = $loggedQueries();
         $plainRenders = array_count_values($renders);
 
         $this->database()->table('tags')->where('id', self::QNA_TAG_ID)->update(['is_qna' => true]);
         $renders = [];
         $this->database()->flushQueryLog();
         $html = $this->assertForumPostingFallback();
-        $fallbackQueries = count($this->database()->getQueryLog());
-        $this->assertLessThanOrEqual($plainQueries, $fallbackQueries, "Plain: $plainQueries; fallback: $fallbackQueries");
+        $fallbackQueries = $loggedQueries();
+        $extraQueries = array_filter($fallbackQueries, fn (int $count, string $sql) => $count > ($plainQueries[$sql] ?? 0), ARRAY_FILTER_USE_BOTH);
+        $this->assertLessThanOrEqual(array_sum($plainQueries), array_sum($fallbackQueries), "Run more often than on the plain page:\n".implode("\n", array_keys($extraQueries)));
         $this->assertSame($plainRenders, array_count_values($renders), 'Fallback must not format posts twice.');
         $this->assertSame($this->findSchemaEntry($plainHtml, 'DiscussionForumPosting'), $this->findSchemaEntry($html, 'DiscussionForumPosting'));
     }

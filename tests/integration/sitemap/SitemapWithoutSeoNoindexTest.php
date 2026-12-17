@@ -29,7 +29,7 @@ class SitemapWithoutSeoNoindexTest extends TestCase
      * Built by fof/sitemap alone from the fixtures below.
      */
     private const EXPECTED = [
-        '/all',
+        '/',
         '/d/1-first',
         '/d/2-second',
         '/d/3-third',

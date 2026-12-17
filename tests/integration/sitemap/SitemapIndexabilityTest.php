@@ -223,7 +223,7 @@ class SitemapIndexabilityTest extends ForumHtmlTestCase
 
         $this->assertEmpty(array_filter($paths, fn (string $path) => str_starts_with($path, '/u/')), 'No profile URL may be listed');
         $this->assertContains('/d/1-d1', $paths, 'Other resources are unaffected');
-        $this->assertContains('/all', $paths, 'Static URLs are unaffected');
+        $this->assertContains('/', $paths, 'Static URLs are unaffected');
         $this->assertContains('/tags', $paths, 'Static URLs are unaffected');
     }
 

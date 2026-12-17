@@ -117,7 +117,7 @@ class FixSvgSocialImagesCommand extends AbstractCommand
 
         $firstPost = $discussion?->firstPost;
 
-        if (!$firstPost instanceof CommentPost) {
+        if (!$firstPost instanceof CommentPost || $firstPost->hidden_at !== null) {
             return null;
         }
 
