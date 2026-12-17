@@ -32,6 +32,7 @@ emits `noindex` is never submitted in the sitemap:
 | Discussion | one of its tags is selected under **De-index tags**, or is a child of a selected tag; or its own [SEO meta](meta-management.md) has `noindex` |
 | Tag page | the tag is selected under **De-index tags**, or is a child of a selected tag; or its own SEO meta has `noindex` (a tag's own `noindex` does not carry over to its discussions) |
 | [fof/pages](https://github.com/FriendsOfFlarum/pages) Page | its own SEO meta has `noindex` |
+| Homepage (`/`) | it shows a fof/pages Page whose own SEO meta has `noindex` |
 | User profile | **De-index profile pages** is on (every profile) |
 
 fof/sitemap's own rules still apply on top: only guest-visible content is

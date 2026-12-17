@@ -45,7 +45,7 @@
         "fof/user-directory": "*",
         "fof/merge-discussions": "*",
         "flarum/mentions": "*",
-        "fof/sitemap": "^3.1.0"
+        "fof/sitemap": "^3.2.0"
     },
     "conflict": {
         "zerosonesfun/elint": "*",

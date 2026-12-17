@@ -15,6 +15,7 @@ use Flarum\Extension\ExtensionManager;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Tags\Tag;
 use Flarum\User\Guest;
+use FoF\Pages\Page;
 use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\TagIndexingPolicy;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,7 +37,8 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * - a tag is noindexed when it is selected, is a direct child of a selected
  *   tag, or its own SEO meta has `robots_noindex` (a tag's own flag does not
  *   pass down to its discussions);
- * - a fof/pages Page is noindexed when its own SEO meta has `robots_noindex`;
+ * - a fof/pages Page is noindexed when its own SEO meta has `robots_noindex`,
+ *   and so is the homepage while it shows that Page to guests;
  * - every profile is noindexed while `seo_noindex_profiles` is on.
  *
  * The SQL constraints only add `NOT EXISTS`/`NOT IN` conditions to the query
@@ -68,6 +70,28 @@ class IndexabilityPolicy
     public function profilesNoindexed(): bool
     {
         return (bool) $this->settings->get('seo_noindex_profiles');
+    }
+
+    /**
+     * Whether `/` renders `noindex`. Guests who can't see the Page get the
+     * homepage without its SEO meta, so it doesn't count then.
+     */
+    public function homepageNoindexed(): bool
+    {
+        if ($this->settings->get('default_route') !== '/pages/home') {
+            return false;
+        }
+
+        $pageId = (int) $this->settings->get('pages_home');
+
+        return Page::whereVisibleTo(new Guest())
+            ->whereKey($pageId)
+            ->whereIn('id', SeoMeta::query()
+                ->select('object_id')
+                ->where('object_type', (new Page())->getTable())
+                ->where('object_id', $pageId)
+                ->where('robots_noindex', true))
+            ->exists();
     }
 
     /**
