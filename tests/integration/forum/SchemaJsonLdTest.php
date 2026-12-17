@@ -242,4 +242,17 @@ class SchemaJsonLdTest extends ForumHtmlTestCase
             );
         }
     }
+
+    #[Test]
+    public function json_ld_block_contains_no_markup_characters(): void
+    {
+        $title = "A <b> & 'c' \"d\"";
+        $this->setting('forum_title', $title);
+
+        $html = $this->fetchForumHtml('/');
+
+        $this->assertSame(1, preg_match('~<script type="application/ld\+json"[^>]*>(.*?)</script>~s', $html, $matches));
+        $this->assertDoesNotMatchRegularExpression("/[<>&']/", $matches[1]);
+        $this->assertSame($title, $this->findSchemaEntry($html, 'WebSite')['name'] ?? null);
+    }
 }
