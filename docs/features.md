@@ -45,6 +45,9 @@ Discussion markup links to page one and reports the total number of replies
 across the thread. Pages without the opening post describe it by reference.
 Replies carry an approval count from [flarum/likes](https://github.com/flarum/likes)
 and [fof/gamification](https://github.com/FriendsOfFlarum/gamification) when enabled.
+Upvotes are counted only where fof/gamification lets the visitor see them: the
+"See up/down vote count" permission, and only on the opening post while votes
+are limited to it.
 With [fof/best-answer](https://github.com/FriendsOfFlarum/best-answer), the
 accepted answer can appear in the markup on its own page and on page one,
 where it is previewed. It is eligible even with **Include replies** off.
@@ -111,7 +114,7 @@ configuration needed:
 - **[fof/discussion-language](https://github.com/FriendsOfFlarum/discussion-language)** — sets `inLanguage` per discussion from its assigned language (multi-language forums).
 - **[fof/best-answer](https://github.com/FriendsOfFlarum/best-answer)** — renders Q&A discussions as a `QAPage`.
 - **[flarum/likes](https://github.com/flarum/likes)** — adds like counts to the interaction statistics, including per-reply `LikeAction` counts unless **Include replies** is off.
-- **[fof/gamification](https://github.com/FriendsOfFlarum/gamification)** — adds per-reply upvote counts to the `comment[]` `LikeAction`s (combined with likes when both are enabled).
+- **[fof/gamification](https://github.com/FriendsOfFlarum/gamification)** — adds upvote counts to the `LikeAction`s (combined with likes when both are enabled), where the visitor may see votes.
 
 Developers can add their own data via the `PreparingPageMeta` event — see
 [Extending & intercepting the metadata](developers/extending-metadata.md).

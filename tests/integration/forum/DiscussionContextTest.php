@@ -14,6 +14,7 @@ namespace FoF\Seo\Tests\integration\forum;
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
 use Flarum\Formatter\Formatter;
+use Flarum\Group\Group;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use FoF\Seo\Tests\integration\ForumHtmlTestCase;
@@ -102,6 +103,8 @@ class DiscussionContextTest extends ForumHtmlTestCase
         }
         if ($gamification) {
             $data['post_votes'] = [['post_id' => 1, 'user_id' => 1, 'value' => 1], ['post_id' => 2, 'user_id' => 1, 'value' => -1]];
+            $data['group_permission'] = [['permission' => 'discussion.canSeeVotes', 'group_id' => Group::GUEST_ID]];
+            $this->setting('fof-gamification.firstPostOnly', '0');
         }
         if ($long) {
             $data[Discussion::class][0]['comment_count'] = 62;

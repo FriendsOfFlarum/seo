@@ -15,6 +15,7 @@ use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
 use Flarum\Extend;
 use Flarum\Frontend\Document;
+use Flarum\Group\Group;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
@@ -1089,6 +1090,8 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     {
         $this->extension('flarum-likes', 'flarum-mentions', 'fof-gamification');
         $this->setting('seo_post_crawler', '1');
+        $this->setting('fof-gamification.firstPostOnly', '0');
+        $this->prepareDatabase(['group_permission' => [['permission' => 'discussion.canSeeVotes', 'group_id' => Group::GUEST_ID]]]);
         $this->seedQnaWithAnswers(1, 'answers', 3);
 
         $upvoteQueries = [];

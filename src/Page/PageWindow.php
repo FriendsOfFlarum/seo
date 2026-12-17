@@ -57,6 +57,11 @@ final class PageWindow
     /** @var array<int, array<string, mixed>> */
     private array $media = [];
 
+    /** @var array<int, true> */
+    private array $upvotesVisible = [];
+
+    private bool $countsLikes = false;
+
     public function __construct(
         Discussion $discussion,
         private readonly ExtensionManager $extensionManager,
@@ -223,7 +228,7 @@ final class PageWindow
             $posts->push($firstPost);
         }
 
-        $this->loadCounts($posts, $includeUpvotes);
+        $this->loadCounts($discussion, $posts, $includeUpvotes);
 
         $missingBodies = new Collection();
         foreach ($posts as $post) {
@@ -296,9 +301,10 @@ final class PageWindow
     }
 
     /** @param Collection<int, Post> $posts */
-    private function loadCounts(Collection $posts, bool $includeUpvotes): void
+    private function loadCounts(Discussion $discussion, Collection $posts, bool $includeUpvotes): void
     {
-        if ($this->extensionManager->isEnabled('flarum-likes')) {
+        $this->countsLikes = $this->extensionManager->isEnabled('flarum-likes');
+        if ($this->countsLikes) {
             foreach ($posts as $post) {
                 $likes = $this->posts[$post->id]->attributes->likesCount ?? null;
                 if ($likes !== null) {
@@ -309,8 +315,35 @@ final class PageWindow
         }
 
         if ($includeUpvotes && $this->extensionManager->isEnabled('fof-gamification')) {
-            $posts->filter(fn (Post $post) => $post->getAttribute('upvotes_count') === null)->loadCount('upvotes');
+            foreach ($posts as $post) {
+                if (!$post->relationLoaded('discussion')) {
+                    $post->setRelation('discussion', $discussion);
+                }
+            }
+
+            // The same checks fof/gamification applies before it shows a post's votes.
+            $visible = $this->actor->can('canSeeVotes', $discussion)
+                ? $posts->filter(fn (Post $post) => $this->actor->can('canSeeVotes', $post))
+                : new Collection();
+
+            foreach ($visible as $post) {
+                $this->upvotesVisible[$post->id] = true;
+            }
+
+            $visible->filter(fn (Post $post) => $post->getAttribute('upvotes_count') === null)->loadCount('upvotes');
         }
+    }
+
+    /** The likes and upvotes the actor may see, or null when neither likes nor visible upvotes apply. */
+    public function approvalCount(Post $post): ?int
+    {
+        $upvotes = isset($this->upvotesVisible[$post->id]) ? (int) $post->getAttribute('upvotes_count') : null;
+
+        if ($this->countsLikes) {
+            return (int) $post->getAttribute('likes_count') + (int) $upvotes;
+        }
+
+        return $upvotes;
     }
 
     /** @param Collection<int, CommentPost> $posts */
