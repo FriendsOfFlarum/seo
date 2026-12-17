@@ -72,14 +72,15 @@ class SitemapPagesIndexabilityTest extends ForumHtmlTestCase
             $this->assertSame(str_contains($robots, 'noindex'), !in_array($path, $paths, true), "$path renders robots \"$robots\"");
         }
     }
+
     /** @return array<string, array{string, int, bool}> */
     public static function homepages(): array
     {
         return [
-            'noindexed page'                 => ['/pages/home', 1, false],
-            'indexable page'                 => ['/pages/home', 2, true],
+            'noindexed page'                   => ['/pages/home', 1, false],
+            'indexable page'                   => ['/pages/home', 2, true],
             'noindexed page guests can\'t see' => ['/pages/home', 3, true],
-            'discussion list, page leftover' => ['/all', 1, true],
+            'discussion list, page leftover'   => ['/all', 1, true],
         ];
     }
 
