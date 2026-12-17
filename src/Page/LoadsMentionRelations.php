@@ -25,10 +25,10 @@ trait LoadsMentionRelations
         }
 
         $relations = [
-            'mentionsPosts' => fn (Relation $query) => $query->whereVisibleTo($actor),
+            'mentionsPosts'      => fn (Relation $query) => $query->whereVisibleTo($actor),
             'mentionsPosts.user' => fn (Relation $query) => $query->whereVisibleTo($actor),
             'mentionsPosts.discussion',
-            'mentionsUsers' => fn (Relation $query) => $query->whereVisibleTo($actor),
+            'mentionsUsers'  => fn (Relation $query) => $query->whereVisibleTo($actor),
             'mentionsGroups' => fn (Relation $query) => $query->whereVisibleTo($actor),
         ];
 

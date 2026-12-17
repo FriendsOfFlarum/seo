@@ -62,7 +62,7 @@ class DiscussionPage implements PageDriverInterface
      * plus any images/videos found in the rendered HTML, and omit the comment
      * entirely when it has none of the three.
      *
-     * @param array<string, mixed> $media
+     * @param array<string, mixed>  $media
      * @param array<string, string> $author
      *
      * @return array<string, mixed>|null
@@ -141,7 +141,7 @@ class DiscussionPage implements PageDriverInterface
      * Supplied replies are restricted to the current window and crawler limit.
      *
      * @param Collection<int, covariant Post>|null $replies
-     * @param array<int, array<string, mixed>>     $replyMedia
+     * @param array<int, array<string, mixed>> $replyMedia
      */
     public function buildForumPosting(FlarumDiscussion $discussion, SeoProperties $properties, ?Collection $replies = null, array $replyMedia = []): void
     {

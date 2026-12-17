@@ -70,7 +70,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     private function uploadedImage(string $name): array
     {
         return [
-            'id' => 1, 'actor_id' => 2, 'uuid' => self::UPLOAD_UUID, 'base_name' => "{$name}.png", 'path' => "{$name}.png", 'thumbnail_path' => "{$name}-thumb.webp",
+            'id'  => 1, 'actor_id' => 2, 'uuid' => self::UPLOAD_UUID, 'base_name' => "{$name}.png", 'path' => "{$name}.png", 'thumbnail_path' => "{$name}-thumb.webp",
             'url' => "http://localhost/assets/files/{$name}.png", 'type' => 'image/png', 'size' => 1, 'upload_method' => 'local', 'created_at' => Carbon::now(),
         ];
     }
@@ -78,13 +78,13 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     private function seedThread(bool $long = false): void
     {
         $posts = $long ? array_map(fn (int $number) => [
-            'id' => $number,
+            'id'            => $number,
             'discussion_id' => 1,
-            'number' => $number,
-            'user_id' => 2,
-            'type' => 'comment',
-            'content' => "<t><p>Window post $number.</p></t>",
-            'created_at' => Carbon::now(),
+            'number'        => $number,
+            'user_id'       => 2,
+            'type'          => 'comment',
+            'content'       => "<t><p>Window post $number.</p></t>",
+            'created_at'    => Carbon::now(),
         ], range(1, 63)) : [
             ['id' => 1, 'discussion_id' => 1, 'number' => 1, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>The question.</p></t>', 'created_at' => Carbon::now()],
             ['id' => 2, 'discussion_id' => 1, 'number' => 2, 'user_id' => 3, 'type' => 'comment', 'content' => '<t><p>The popular reply.</p></t>', 'created_at' => Carbon::now()],
@@ -106,12 +106,12 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     public static function windows(): array
     {
         return [
-            'first' => ['?page=1', 2, 20],
-            'third' => ['?page=3', 41, 60],
+            'first'                                => ['?page=1', 2, 20],
+            'third'                                => ['?page=3', 41, 60],
             'post link to the last post of a page' => ['/40', 21, 40],
-            'post link overrides page' => ['/45?page=1', 41, 60],
-            'post link on page one' => ['/3', 2, 20],
-            'last' => ['?page=4', 61, 63],
+            'post link overrides page'             => ['/45?page=1', 41, 60],
+            'post link on page one'                => ['/3', 2, 20],
+            'last'                                 => ['?page=4', 61, 63],
         ];
     }
 
@@ -278,7 +278,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     {
         $this->seedThread(long: true);
         $this->database()->table('posts')->where('id', 5)->update([
-            'type' => 'discussionRenamed',
+            'type'    => 'discussionRenamed',
             'content' => json_encode(['Old title', 'New title']),
         ]);
         $this->database()->table('posts')->where('id', 10)->delete();
@@ -432,9 +432,9 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->seedThread();
         $this->prepareDatabase(['seo_meta' => [[
             'object_type' => 'discussions',
-            'object_id' => 1,
-            'created_at' => Carbon::now(),
-            'updated_at' => Carbon::now(),
+            'object_id'   => 1,
+            'created_at'  => Carbon::now(),
+            'updated_at'  => Carbon::now(),
         ]]]);
 
         $log = new TestHandler();
@@ -509,11 +509,11 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
         $this->extension('fof-upload');
         $this->seedThread();
         $this->prepareDatabase(['seo_meta' => [[
-            'object_type' => 'discussions',
-            'object_id' => 1,
+            'object_type'      => 'discussions',
+            'object_id'        => 1,
             'open_graph_image' => 'https://example.com/admin.png',
-            'created_at' => Carbon::now(),
-            'updated_at' => Carbon::now(),
+            'created_at'       => Carbon::now(),
+            'updated_at'       => Carbon::now(),
         ]], 'fof_upload_files' => [$this->uploadedImage('op')]]);
         $this->database()->table('posts')->where('id', 1)->update([
             'content' => '<r><p>The question.</p>'.$this->imagePreviewMarkup('op').'</r>',
