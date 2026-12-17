@@ -11,28 +11,29 @@
 
 namespace FoF\Seo\Page;
 
-/**
- * For page drivers that render replies, and have an `$extensionManager`.
- */
+use Flarum\User\User;
+use Illuminate\Database\Eloquent\Relations\Relation;
+
+/** @internal */
 trait LoadsMentionRelations
 {
-    /**
-     * What flarum/mentions' formatter reads when a reply is rendered. Without
-     * these loaded it looks each reply's mentions up separately.
-     *
-     * @return string[]
-     */
-    protected function mentionRelations(bool $tagsEnabled): array
+    /** @return array<array-key, string|callable> */
+    protected function mentionRelations(User $actor): array
     {
         if (!$this->extensionManager->isEnabled('flarum-mentions')) {
             return [];
         }
 
-        $relations = ['mentionsPosts.user', 'mentionsPosts.discussion', 'mentionsUsers', 'mentionsGroups'];
+        $relations = [
+            'mentionsPosts'      => fn (Relation $query) => $query->whereVisibleTo($actor),
+            'mentionsPosts.user' => fn (Relation $query) => $query->whereVisibleTo($actor),
+            'mentionsPosts.discussion',
+            'mentionsUsers'  => fn (Relation $query) => $query->whereVisibleTo($actor),
+            'mentionsGroups' => fn (Relation $query) => $query->whereVisibleTo($actor),
+        ];
 
-        // flarum/tags defines this relation, so it only exists alongside it.
-        if ($tagsEnabled) {
-            $relations[] = 'mentionsTags';
+        if ($this->extensionManager->isEnabled('flarum-tags')) {
+            $relations['mentionsTags'] = fn (Relation $query) => $query->whereVisibleTo($actor);
         }
 
         return $relations;

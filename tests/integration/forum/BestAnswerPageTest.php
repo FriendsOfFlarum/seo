@@ -13,14 +13,18 @@ namespace FoF\Seo\Tests\integration\forum;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Extend;
+use Flarum\Frontend\Document;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
 use FoF\Seo\Extend\SEO;
+use FoF\Seo\Listeners\PageListener;
 use FoF\Seo\Page\PageDriverInterface;
 use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\SeoProperties;
 use FoF\Seo\Tests\integration\ForumHtmlTestCase;
+use Illuminate\Database\Events\QueryExecuted;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
@@ -28,9 +32,9 @@ use Psr\Http\Message\ServerRequestInterface;
 /**
  * Tests the optional fof/best-answer integration.
  *
- * When the "crawl all posts" setting (`seo_post_crawler`) is enabled and a
- * discussion lives in a Q&A tag, the DiscussionBestAnswerPage driver emits a
- * schema.org `QAPage` describing the question and its answers — instead of the
+ * When a discussion in a Q&A tag has an answer to mark up on the page (the
+ * accepted one, or a reply with `seo_post_crawler` on), the
+ * DiscussionBestAnswerPage driver emits a schema.org `QAPage` — instead of the
  * regular `DiscussionForumPosting`. This is what lets Google show the accepted
  * answer in search results, so the structure matters.
  */
@@ -262,7 +266,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * A deleted answer author still yields a "[deleted]" Person (with a name,
+     * An answer author who can't be found still yields a Person (with a name,
      * no url) rather than omitting `author` — `author.name` is required, and an
      * omitted author trips "Missing field 'author' (in suggestedAnswer)".
      */
@@ -301,7 +305,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
 
     /**
      * The question author (`mainEntity.author`) follows the same rule: a
-     * deleted starter still yields a "[deleted]" Person (name, no url).
+     * starter who can't be found still yields a Person (name, no url).
      */
     #[Test]
     public function question_by_deleted_user_still_has_a_named_author(): void
@@ -724,10 +728,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * Rendering an answer runs flarum/mentions' formatter, which looks up what
-     * each mention refers to unless the answer has its mentions loaded. Every
-     * answer here mentions the same user, so some of those lookups repeat a
-     * value; counted directly, as the harness would only warn about them.
+     * Counted directly: the harness would only warn about repeated queries.
      */
     #[Test]
     public function answers_with_mentions_do_not_look_them_up_per_answer(): void
@@ -752,9 +753,9 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * Rendering answers is the costly part of the page, so as for comments on
-     * other discussions, `seo_post_crawler_limit` caps how many are rendered:
-     * the first answers by number, plus the accepted answer wherever it is.
+     * As for comments on other discussions, `seo_post_crawler_limit` caps how
+     * many answers on the page are marked up: the first by number, plus the
+     * accepted answer.
      */
     #[Test]
     public function answers_are_capped_by_the_limit_but_the_accepted_answer_is_kept(): void
@@ -797,17 +798,25 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     #[Test]
-    public function a_deleted_accepted_answer_is_not_emitted(): void
+    #[DataProvider('acceptedAnswerViewers')]
+    public function hidden_accepted_answer_is_not_emitted(?int $viewer): void
     {
+        $this->extension('flarum-likes');
         $this->setting('seo_post_crawler', '1');
 
         $this->seedQnaWithAnswers(1, 'answers', 2);
         $this->database()->table('posts')->where('id', 102)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
 
-        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity'] ?? [];
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers', $viewer), 'QAPage')['mainEntity'] ?? [];
 
+        $this->assertSame(['Answer 2.'], array_column($question['suggestedAnswer'] ?? [], 'text'));
         $this->assertArrayNotHasKey('acceptedAnswer', $question);
         $this->assertStringNotContainsString('Answer 1.', (string) json_encode($question));
+    }
+
+    public static function acceptedAnswerViewers(): array
+    {
+        return ['guest' => [null], 'admin' => [1]];
     }
 
     /**
@@ -910,10 +919,8 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * Even with the post crawler OFF, a Q&A discussion that has an accepted
-     * best answer should emit a QAPage with that answer as `acceptedAnswer`.
-     * The best-answer post is already loaded, so this is cheap and gives Google
-     * the richest result for Q&A threads without enabling full post crawling.
+     * The accepted answer is marked up with the post crawler off too, on the
+     * pages that show it.
      */
     #[Test]
     public function qa_discussion_with_accepted_answer_emits_qapage_even_with_crawler_off(): void
@@ -934,8 +941,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->assertSame('Answer', $accepted['@type'] ?? null);
         $this->assertStringContainsString('Use flour, water and yeast.', $accepted['text'] ?? '');
 
-        // With the crawler off we only surface the accepted answer, not the
-        // full thread of suggested answers (that is the crawler-on behaviour).
+        // Suggested answers need the crawler on.
         $this->assertArrayNotHasKey('suggestedAnswer', $qaPage['mainEntity']);
     }
 
@@ -960,6 +966,164 @@ class BestAnswerPageTest extends ForumHtmlTestCase
             $this->findSchemaEntry($html, 'DiscussionForumPosting'),
             'Without an accepted answer the discussion falls back to DiscussionForumPosting.'
         );
+    }
+
+    #[Test]
+    #[DataProvider('crawlerStates')]
+    public function accepted_answer_on_its_own_page_and_page_one_only(bool $crawler): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', $crawler ? '1' : '0');
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+        $this->prepareDatabase(['seo_meta' => [['object_type' => 'discussions', 'object_id' => 1, 'title' => 'Long', 'description' => 'Excerpt', 'open_graph_image' => 'https://example.com/a.png', 'created_at' => Carbon::now(), 'updated_at' => Carbon::now()]]]);
+
+        foreach (['', '?page=3', '?page=2'] as $suffix) {
+            $html = $this->fetchForumHtml('/d/1-long'.$suffix);
+            $question = $this->findSchemaEntry($html, 'QAPage')['mainEntity'] ?? null;
+            if ($suffix === '?page=2') {
+                $this->assertArrayNotHasKey('acceptedAnswer', $question ?? []);
+                if (!$crawler) {
+                    $this->assertNull($question);
+                    $this->assertNotNull($this->findSchemaEntry($html, 'DiscussionForumPosting'));
+                }
+            } else {
+                $this->assertSame('Answer 44.', $question['acceptedAnswer']['text'] ?? null);
+                $this->assertSame(45, $question['answerCount']);
+                $this->assertSame($suffix === '' ? 'Question?' : null, $question['text'] ?? null);
+                foreach (['description', 'image'] as $field) {
+                    $this->assertSame($suffix === '', isset($this->findSchemaEntry($html, 'QAPage')[$field]), $field);
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function a_hidden_accepted_answer_on_another_page_is_not_marked_up(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+        $this->database()->table('posts')->where('discussion_id', 1)->where('number', 45)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+
+        $html = $this->fetchForumHtml('/d/1-long', 1);
+        $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
+        $this->assertStringNotContainsString('Answer 44.', (string) json_encode($this->findSchemaEntry($html, 'DiscussionForumPosting')));
+    }
+
+    #[Test]
+    public function an_off_page_answer_the_api_could_not_render_is_not_rendered_again(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
+            foreach ($document->payload['apiDocument']->included as $resource) {
+                if ($resource->type === 'posts' && ($resource->attributes->number ?? null) === 45) {
+                    $resource->attributes->renderFailed = true;
+                }
+            }
+        }, 10));
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+
+        $html = $this->fetchForumHtml('/d/1-long');
+        $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
+        $this->assertNotNull($this->findSchemaEntry($html, 'DiscussionForumPosting'));
+    }
+
+    #[Test]
+    public function answers_are_counted_in_full_when_the_question_is_hidden(): void
+    {
+        $this->seedQnaDiscussion(['comment_count' => 2]);
+        $this->database()->table('posts')->where('id', 1)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-how-do-i-bake-bread'), 'QAPage')['mainEntity'] ?? [];
+        $this->assertArrayHasKey('acceptedAnswer', $question);
+        $this->assertSame(2, $question['answerCount']);
+    }
+
+    #[Test]
+    public function post_link_previews_an_off_page_answer_only_with_the_opening_post(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+
+        $withOp = $this->findSchemaEntry($this->fetchForumHtml('/d/1-long/3'), 'QAPage')['mainEntity'];
+        $this->assertSame('Question?', $withOp['text'] ?? null);
+        $this->assertSame('Answer 44.', $withOp['acceptedAnswer']['text'] ?? null);
+
+        $withoutOp = $this->findSchemaEntry($this->fetchForumHtml('/d/1-long/30'), 'QAPage')['mainEntity'];
+        $this->assertArrayNotHasKey('text', $withoutOp);
+        $this->assertArrayNotHasKey('acceptedAnswer', $withoutOp);
+        $this->assertSame('Answer 20.', $withoutOp['suggestedAnswer'][0]['text'] ?? null);
+    }
+
+    /**
+     * When the discussion view is replaced, fof/seo renders the accepted answer
+     * itself, so its mentions must be looked up as the viewer: a guest must not
+     * learn who wrote a post in a discussion they can't see.
+     */
+    #[Test]
+    public function a_rendered_accepted_answer_looks_up_mentions_as_the_viewer(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
+            $document->content = '<p>Custom discussion body.</p>';
+        }, 10));
+        $this->seedQnaWithAnswers(1, 'answers', 2, mentions: true, acceptedAnswer: 2);
+
+        // Answer 2 (post 103) mentions post 152 in discussion 51. Give that post
+        // a distinctive author, then hide its discussion from guests.
+        $this->database()->table('users')->insert(['id' => 999, 'username' => 'secretauthor', 'email' => 'secret@machine.local', 'is_email_confirmed' => true, 'password' => 'secret', 'joined_at' => Carbon::now()]);
+        $this->database()->table('posts')->where('id', 152)->update(['user_id' => 999]);
+        $this->database()->table('discussions')->where('id', 51)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+
+        $accepted = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity']['acceptedAnswer']['text'] ?? '';
+        $this->assertStringContainsString('Answer 2.', $accepted);
+        $this->assertStringNotContainsString('secretauthor', $accepted);
+
+        // The admin can see the hidden discussion, so the mention names its author.
+        $adminAccepted = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers', 1), 'QAPage')['mainEntity']['acceptedAnswer']['text'] ?? '';
+        $this->assertStringContainsString('secretauthor', $adminAccepted);
+    }
+
+    #[Test]
+    public function qna_skips_gamification_counts_for_window_posts(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions', 'fof-gamification');
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaWithAnswers(1, 'answers', 3);
+
+        $upvoteQueries = [];
+        $this->app()->getContainer()->make('events')->listen(QueryExecuted::class, function (QueryExecuted $query) use (&$upvoteQueries) {
+            if (!str_contains($query->sql, 'upvotes_count')) {
+                return;
+            }
+
+            foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+                if (($frame['class'] ?? '') === PageListener::class && ($frame['function'] ?? '') === 'determine') {
+                    $upvoteQueries[] = $query->sql;
+                    break;
+                }
+            }
+        });
+
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity'];
+        $this->assertSame(1, $question['acceptedAnswer']['upvoteCount']);
+        $this->assertSame([], $upvoteQueries);
+    }
+
+    #[Test]
+    public function page_without_answers_falls_back_to_forum_posting(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaWithAnswers(1, 'long', 25);
+        $this->database()->table('posts')->where('number', '>', 20)->update(['content' => '<t></t>']);
+
+        $html = $this->fetchForumHtml('/d/1-long?page=2');
+        $posting = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertNotNull($posting);
+        $this->assertArrayNotHasKey('text', $posting);
+        $this->assertArrayNotHasKey('comment', $posting);
+        $this->assertSame(25, $posting['commentCount']);
     }
 
     #[Test]

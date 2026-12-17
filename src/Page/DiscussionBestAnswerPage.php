@@ -18,8 +18,6 @@ use Flarum\Extension\ExtensionManager;
 use Flarum\Foundation\DispatchEventsTrait;
 use Flarum\Http\SlugManager;
 use Flarum\Http\UrlGenerator;
-use Flarum\Post\CommentPost;
-use Flarum\Post\Post;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Tags\Tag;
 use Flarum\User\UserRepository;
@@ -28,7 +26,6 @@ use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\SeoProperties;
 use FoF\Seo\Support\AuthorSchema;
 use FoF\Seo\Support\PostDates;
-use FoF\Seo\Support\PostMedia;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Psr\Http\Message\ServerRequestInterface;
@@ -36,7 +33,6 @@ use Psr\Http\Message\ServerRequestInterface;
 class DiscussionBestAnswerPage implements PageDriverInterface
 {
     use DispatchEventsTrait;
-    use LoadsMentionRelations;
 
     protected Dispatcher $events;
 
@@ -92,43 +88,28 @@ class DiscussionBestAnswerPage implements PageDriverInterface
 
         $bestAnswerId = $discussion->best_answer_post_id;
 
-        // The answers readers can see (`comments()` leaves out deleted and
-        // private posts), with what rendering and describing each one reads (its
-        // author, its mentions, its like count) loaded for all of them, to
-        // avoid queries per answer. This page only runs with flarum/tags
-        // enabled (see extensionDependencies()), so its mention relation exists.
-        $answers = fn () => $discussion->comments()
-            ->where('number', '>', '1')
-            ->with(['user', ...$this->mentionRelations(true)])
-            ->when($enableLikes, fn ($query) => $query->withCount('likes'))
-            ->orderBy('number');
-
-        /** @var Collection<int, Post> $posts */
-        $posts = new Collection();
-
-        // With the crawler off we only surface the accepted answer. With it on,
-        // rendering each answer is the dominant page-load cost, so it's capped
-        // as on other discussions; a value <= 0 disables the cap.
-        if ($crawlerEnabled) {
-            $limit = (int) $this->settingsRepositoryInterface->get('seo_post_crawler_limit', 100);
-            $posts = $answers()->when($limit > 0, fn ($query) => $query->limit($limit))->get();
+        $window = $this->context->window($discussion);
+        $limit = (int) $this->settingsRepositoryInterface->get('seo_post_crawler_limit', 100);
+        $replies = $crawlerEnabled ? $window->replies($discussion, $limit) : new Collection();
+        $posts = new Collection($replies->all());
+        $acceptedAnswer = $window->acceptedAnswer($discussion, $bestAnswerId);
+        if ($acceptedAnswer !== null && !$posts->contains('id', $acceptedAnswer->id)) {
+            $posts->push($acceptedAnswer);
         }
 
-        // The accepted answer is always included, wherever it falls.
-        if ($bestAnswerId !== null && !$posts->contains('id', $bestAnswerId)) {
-            $posts = $posts->merge($answers()->where('id', $bestAnswerId)->get());
+        $firstPost = $posts->isEmpty() ? null : $window->firstPost($discussion);
+        if ($posts->isNotEmpty()) {
+            $window->prepare($discussion, $firstPost, $posts);
         }
 
         $answerSchema = [];
         $replyMedia = [];
 
         foreach ($posts as $post) {
-            /** @var Post $post */
-            if (!$post instanceof CommentPost) {
+            $replyMedia[$post->id] = $window->media($post);
+            if ($replyMedia[$post->id] === []) {
                 continue;
             }
-
-            $replyMedia[$post->id] = PostMedia::schemaFields($post->formatContent());
 
             // Temp post. text/image/video from the rendered HTML so an
             // image-only answer carries `image` instead of an empty `text`
@@ -147,19 +128,11 @@ class DiscussionBestAnswerPage implements PageDriverInterface
                 $generatedPost['dateModified'] = $dateModified;
             }
 
-            // `author` is recommended on an Answer; AuthorSchema yields a
-            // "[deleted]" Person for a removed user (with a name, so the
-            // `author.name` requirement is met) rather than omitting it.
-            $generatedPost['author'] = $this->authorSchema->forUser($post->user);
+            // Always set: an author without an account still gets a name.
+            $generatedPost['author'] = $window->author($this->authorSchema, $post->user_id);
 
             // Upvote/like count
             $generatedPost['upvoteCount'] = $enableLikes ? (int) $post->getAttribute('likes_count') : 0;
-
-            // An Answer needs text, image or video; one without is left out
-            // ("Missing field 'text'"), accepted or not.
-            if ($replyMedia[$post->id] === []) {
-                continue;
-            }
 
             if ($bestAnswerId === $post->id) {
                 $answerSchema['acceptedAnswer'] = $generatedPost;
@@ -176,7 +149,7 @@ class DiscussionBestAnswerPage implements PageDriverInterface
             $discussionDriver = $this->container->make(PageManager::class)->getExtenders('discussion')['discussion'] ?? null;
 
             if ($discussionDriver instanceof DiscussionPage) {
-                $discussionDriver->buildForumPosting($discussion, $properties, $crawlerEnabled ? $posts : null, $replyMedia);
+                $discussionDriver->buildForumPosting($discussion, $properties, $crawlerEnabled ? $replies : null, $replyMedia);
             }
 
             return;
@@ -188,8 +161,6 @@ class DiscussionBestAnswerPage implements PageDriverInterface
         // Run events in case the model was created
         $this->dispatchEventsFor($seoMeta);
 
-        $firstPost = $this->context->firstPost($discussion, $enableLikes, false);
-
         // Update ld-json
         $properties
             ->setSchemaJson('@type', 'QAPage')
@@ -199,6 +170,10 @@ class DiscussionBestAnswerPage implements PageDriverInterface
 
         // Generate data
         $properties->generateTagsFromMetaData($seoMeta);
+
+        if ($firstPost === null) {
+            $properties->removeSchemaJson('image')->removeSchemaJson('description');
+        }
 
         // Optional fof/discussion-views integration: expose the view count.
         if ($this->extensionManager->isEnabled('fof-discussion-views')) {
@@ -227,7 +202,7 @@ class DiscussionBestAnswerPage implements PageDriverInterface
         // The question is the opening post: published with the discussion,
         // modified when that post was edited (omitted when it never was).
         $questionPublished = $discussion->created_at?->toIso8601String();
-        $questionModified = $firstPost instanceof Post ? PostDates::modified($firstPost) : null;
+        $questionModified = $firstPost === null ? null : PostDates::modified($firstPost);
 
         // Like a DiscussionForumPosting, the page's dates (and so the
         // `article:*_time` tags) are the question's, not the stored SEO row's
@@ -246,7 +221,7 @@ class DiscussionBestAnswerPage implements PageDriverInterface
         $mainEntity = [
             '@type'       => 'Question',
             'name'        => $seoMeta->title,
-            'answerCount' => $discussion->comment_count - 1,
+            'answerCount' => $window->replyCount($discussion),
         ];
 
         if ($questionPublished !== null) {
@@ -258,9 +233,7 @@ class DiscussionBestAnswerPage implements PageDriverInterface
         }
 
         // text/image/video for the question (its first post).
-        $questionMedia = $firstPost instanceof CommentPost
-            ? PostMedia::schemaFields($firstPost->formatContent())
-            : [];
+        $questionMedia = $firstPost === null ? [] : $window->media($firstPost);
 
         // Drop `text` when it merely repeats the question `name` — Google
         // rejects identical sibling values ("unique values are required").
@@ -270,13 +243,12 @@ class DiscussionBestAnswerPage implements PageDriverInterface
 
         $mainEntity += $questionMedia;
 
-        // `author` is required on the Question; AuthorSchema yields a
-        // "[deleted]" Person for a removed starter rather than omitting it.
-        $mainEntity['author'] = $this->authorSchema->forUser($discussion->user);
+        // Required on the Question, so set even when the starter has no account.
+        $mainEntity['author'] = $window->author($this->authorSchema, $discussion->user_id);
 
         // Upvotes on the question itself (the first post), when likes are available.
         if ($enableLikes && $firstPost !== null) {
-            $mainEntity['upvoteCount'] = (int) ($firstPost->getAttribute('likes_count') ?? $firstPost->likes()->count());
+            $mainEntity['upvoteCount'] = (int) $firstPost->getAttribute('likes_count');
         }
 
         // Breadcrumb: Home › Tags › {primary lineage} › {discussion title}, one

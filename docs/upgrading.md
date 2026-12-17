@@ -32,7 +32,7 @@ required; Composer refuses older versions next to FoF SEO):
 
 See [Noindex, the sitemap and robots.txt](sitemap-and-robots.md#noindex-the-sitemap-and-robotstxt).
 
-### For developers: page driver constructors
+### For developers: page drivers
 
 If you extend one of FoF SEO's page drivers and override its constructor:
 
@@ -49,5 +49,18 @@ If you extend one of FoF SEO's page drivers and override its constructor:
 `DiscussionPage` and `DiscussionBestAnswerPage` also take
 `FoF\Seo\Page\DiscussionContext $context` immediately after `$authorSchema`.
 Pass it through when overriding the constructor. This internal service shares
-lookups between the drivers for a single request; `PageDriverInterface` and
-`DiscussionPage::buildForumPosting()` are unchanged.
+lookups between the drivers for a single request.
+
+`DiscussionPage::buildForumPosting()` still accepts an optional `$replies`
+collection. It now filters replies within the current page window and
+crawler limit. Replies outside the window are dropped. With a custom
+discussion view, no replies are emitted. Pass it the discussion returned by
+`$this->context->resolve($request)`: one loaded another way isn't tied to the
+page, so it gets no replies, and its opening post and author are looked up as
+a guest.
+
+`DiscussionPage` and `DiscussionBestAnswerPage` no longer use the
+`LoadsMentionRelations` trait, so a subclass that called
+`$this->mentionRelations(...)` must `use` the trait itself. Its
+`mentionRelations()` now takes the viewing `Flarum\User\User` in place of the
+previous boolean, and returns relations scoped to what that user may see.

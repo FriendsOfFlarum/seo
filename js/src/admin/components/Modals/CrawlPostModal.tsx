@@ -4,7 +4,6 @@ import { IFormModalAttrs } from 'flarum/common/components/FormModal';
 import FormModal from 'flarum/common/components/FormModal';
 import Button from 'flarum/common/components/Button';
 import Switch from 'flarum/common/components/Switch';
-import Link from 'flarum/common/components/Link';
 import saveSettings from 'flarum/admin/utils/saveSettings';
 import Icon from 'flarum/common/components/Icon';
 import type Mithril from 'mithril';
@@ -59,11 +58,7 @@ export default class CrawlPostModal extends FormModal<IFormModalAttrs> {
                 </span>{' '}
                 {app.translator.trans('fof-seo.admin.modals.crawl_post.mode_all_title')}
               </b>
-              {app.translator.trans('fof-seo.admin.modals.crawl_post.mode_all_help', {
-                a: <Link external={true} href="https://discuss.flarum.org/d/21894-friendsofflarum-best-answer" target="_blank" />,
-
-                b: <b />,
-              })}
+              {app.translator.trans('fof-seo.admin.modals.crawl_post.mode_all_help')}
             </div>
           </Form>
         </div>

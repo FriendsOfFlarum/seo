@@ -12,10 +12,11 @@
 namespace FoF\Seo\Page;
 
 use Flarum\Discussion\Discussion;
+use Flarum\Extension\ExtensionManager;
+use Flarum\Foundation\ErrorHandling\LogReporter;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
 use Flarum\Http\UrlGenerator;
-use Flarum\Post\Post;
 use FoF\Seo\Breadcrumb\TagBreadcrumb;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Psr\Http\Message\ServerRequestInterface;
@@ -30,17 +31,24 @@ class DiscussionContext
     /** @var WeakMap<Discussion, TagBreadcrumb> */
     private WeakMap $breadcrumbs;
 
+    /** @var WeakMap<Discussion, PageWindow> */
+    private WeakMap $windows;
+
     public function __construct(
         private readonly SlugManager $slugs,
         private readonly UrlGenerator $url,
+        private readonly ExtensionManager $extensions,
+        private readonly LogReporter $log,
     ) {
         $this->discussions = new WeakMap();
         $this->breadcrumbs = new WeakMap();
+        $this->windows = new WeakMap();
     }
 
     public function resolve(ServerRequestInterface $request): ?Discussion
     {
-        if (!isset($this->discussions[$request])) {
+        $key = $request->getAttribute('fofSeoOriginalRequest', $request);
+        if (!isset($this->discussions[$key])) {
             $slug = $request->getQueryParams()['id'] ?? null;
             $discussion = false;
 
@@ -53,10 +61,17 @@ class DiscussionContext
                 }
             }
 
-            $this->discussions[$request] = $discussion;
+            $this->discussions[$key] = $discussion;
         }
 
-        return $this->discussions[$request] ?: null;
+        $discussion = $this->discussions[$key];
+        // An earlier window() call may have stored a guest window before the document existed.
+        if ($discussion !== false && $request->getAttribute('fofSeoDocument') !== null
+            && !($this->windows[$discussion] ?? null)?->hasRequest()) {
+            $this->windows[$discussion] = new PageWindow($discussion, $this->extensions, $this->log, $request);
+        }
+
+        return $discussion ?: null;
     }
 
     public function breadcrumb(Discussion $discussion): TagBreadcrumb
@@ -64,29 +79,8 @@ class DiscussionContext
         return $this->breadcrumbs[$discussion] ??= new TagBreadcrumb($this->url, $this->slugs);
     }
 
-    public function firstPost(Discussion $discussion, bool $likes, bool $gamification): ?Post
+    public function window(Discussion $discussion): PageWindow
     {
-        if (!$discussion->relationLoaded('firstPost')) {
-            // A deleted opening post leaves no key to look up.
-            if ($discussion->first_post_id === null) {
-                $discussion->setRelation('firstPost', null);
-
-                return null;
-            }
-
-            $counts = [];
-            if ($likes) {
-                $counts[] = 'likes';
-            }
-            if ($gamification) {
-                $counts[] = 'upvotes';
-            }
-            $discussion->setRelation('firstPost', $discussion->firstPost()->withCount($counts)->first());
-        }
-
-        $firstPost = $discussion->firstPost;
-
-        // Hidden posts stay out of the markup for every viewer, as replies do.
-        return $firstPost?->hidden_at === null ? $firstPost : null;
+        return $this->windows[$discussion] ??= new PageWindow($discussion, $this->extensions, $this->log, null);
     }
 }

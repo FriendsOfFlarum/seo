@@ -105,6 +105,10 @@ class PageListener
         // Initialize SEO Properties container
         $seoPropertiesExtender = new SeoProperties($this);
 
+        $serverRequest = $serverRequest
+            ->withAttribute('fofSeoDocument', $this->flarumDocument)
+            ->withAttribute('fofSeoOriginalRequest', $serverRequest);
+
         // Handle through drivers
         foreach ($this->extendersFor($routeName) as $extender) {
             $extender->handle($serverRequest, $seoPropertiesExtender);
