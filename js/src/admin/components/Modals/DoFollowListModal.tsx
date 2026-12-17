@@ -38,11 +38,7 @@ export default class DoFollowListModal extends FormModal<IFormModalAttrs> {
   }
 
   getDomainFromBase(): string {
-    const url = new URL(app.forum.attribute<string>('baseUrl'));
-
-    const hostname = url.hostname.split('.');
-
-    return hostname.slice(Math.max(hostname.length - 2, 0)).join('.');
+    return new URL(app.forum.attribute<string>('baseUrl')).hostname;
   }
 
   content() {
