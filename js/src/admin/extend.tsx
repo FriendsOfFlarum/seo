@@ -1,6 +1,5 @@
 import app from 'flarum/admin/app';
 import Extend from 'flarum/common/extenders';
-import Button from 'flarum/common/components/Button';
 import Link from 'flarum/common/components/Link';
 import UploadImageButton from 'flarum/common/components/UploadImageButton';
 import extractText from 'flarum/common/utils/extractText';
@@ -8,6 +7,7 @@ import isExtensionEnabled from 'flarum/admin/utils/isExtensionEnabled';
 import type Mithril from 'mithril';
 import SettingsPage from './Pages/SettingsPage';
 import NoindexTagsSetting from './components/Forms/NoindexTagsSetting';
+import { DOFOLLOW_DOMAINS_TYPE } from './extenders/extendFormGroup';
 import { SEO_PERMISSION_CATEGORY } from './permissions';
 
 const field = (label: Mithril.Children, help: Mithril.Children, control?: Mithril.Children): Mithril.Children => (
@@ -139,30 +139,17 @@ export default [
       40,
       'indexing'
     )
-    .customSetting(
-      () =>
-        field(
-          app.translator.trans('fof-seo.admin.settings.nofollow.heading'),
-          [
-            app.translator.trans('fof-seo.admin.settings.nofollow.help', { i: <i /> }),
-            ' ',
-            app.translator.trans('fof-seo.admin.settings.nofollow.help_dofollow', { i: <i /> }),
-            ' ',
-            <Link external={true} href="https://community.v17.dev/knowledgebase/36" target="_blank">
-              {app.translator.trans('fof-seo.admin.common.learn_more')}
-            </Link>,
-          ],
-          <Button className="Button" onclick={() => app.modal.show(() => import('./components/Modals/DoFollowListModal'))}>
-            {app.translator.trans('fof-seo.admin.settings.nofollow.button')}
-          </Button>
-        ),
-      30,
-      'links'
-    )
-    .customSetting(
-      () => field(app.translator.trans('fof-seo.admin.settings.new_tab.heading'), app.translator.trans('fof-seo.admin.settings.new_tab.help')),
-      20,
-      'links'
+    .setting(
+      () => ({
+        setting: 'seo_dofollow_domains',
+        type: DOFOLLOW_DOMAINS_TYPE,
+        label: app.translator.trans('fof-seo.admin.settings.dofollow.label'),
+        help: app.translator.trans('fof-seo.admin.settings.dofollow.help', {
+          a: <Link external={true} href="https://github.com/FriendsOfFlarum/seo/blob/2.x/docs/do-follow-links.md" target="_blank" />,
+        }),
+        section: 'links',
+      }),
+      30
     )
     // The admin search can't read a label or help text out of a custom setting.
     .generalIndexItems('settings', () => [
@@ -176,7 +163,6 @@ export default [
         ...indexItem('noindex-tags', 'indexing', 'fof-seo.admin.settings.indexing.tags_label', 'fof-seo.admin.settings.indexing.tags_help'),
         visible: () => isExtensionEnabled('flarum-tags'),
       },
-      indexItem('nofollow', 'links', 'fof-seo.admin.settings.nofollow.heading', 'fof-seo.admin.settings.nofollow.help_dofollow'),
     ])
     .permission(
       () => ({

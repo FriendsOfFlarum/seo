@@ -104,24 +104,34 @@
 }
 
 .FlarumSEO-DoFollowList {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  width: 500px;
+  max-width: 100%;
+}
+
+.FlarumSEO-DoFollowList-item {
   display: flex;
-  margin: 10px 0;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
 
-  input[type="text"] {
-    flex-grow: 1;
-    margin-inline-end: 10px;
+  .FormControl {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
-  .Button {
-    flex-shrink: 0;
-    flex-grow: 0;
-    padding: 8px 13px !important;
-
-    i {
-      margin-inline-end: 0;
-      display: inline-block;
-    }
+  > .Button {
+    flex: 0 0 auto;
   }
+}
+
+// Holds the place of the remove button, so every row's field is the same width.
+.FlarumSEO-DoFollowList-lock {
+  flex: 0 0 36px;
+  text-align: center;
+  color: var(--muted-color);
 }
 
 [data-theme^=light] {
