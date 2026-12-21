@@ -29,6 +29,10 @@ fof-seo:
       links:
         label: Links
 
+    sitemap_settings:
+      profiles_label: User profiles
+      profiles_noindexed: FoF SEO keeps user profiles out of search results, so they are left out of the sitemap as well. To change this, see <a>FoF SEO's settings</a>.
+
     settings:
       info:
         overview: This page contains some other settings from around the admin area. However, it's good to have a good overview about these settings. Do not forget to do the SEO check.
