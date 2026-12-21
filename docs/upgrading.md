@@ -38,7 +38,7 @@ See [Noindex, the sitemap and robots.txt](sitemap-and-robots.md#noindex-the-site
 default, so discussion pages also describe the replies they show to search
 engines. If you saved a choice before, it is kept. Opening the old dialog
 without changing anything saved nothing, so replies are included then too. To
-leave them out, turn the setting off under *SEO settings → Structured data*.
+leave them out, turn the setting off under *Search & sharing → Structured data*.
 
 The `seo_post_crawler_limit` setting is gone, and a saved value is ignored: a
 page describes all the replies it shows, which Flarum limits to 20.

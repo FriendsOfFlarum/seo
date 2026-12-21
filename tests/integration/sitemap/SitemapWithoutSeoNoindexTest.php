@@ -54,8 +54,8 @@ class SitemapWithoutSeoNoindexTest extends TestCase
     {
         $this->extension(...$extensions);
 
-        $this->setting('fof-sitemap.model.tags.discussion.minimum_item_threshold', 0);
-        $this->setting('fof-sitemap.model.user.comments.minimum_item_threshold', 0);
+        $this->setting('fof-sitemap.model.tags.discussion.minimum_item_threshold', 1);
+        $this->setting('fof-sitemap.model.user.comments.minimum_item_threshold', 1);
         $this->setting('seo_noindex_tags', '[]');
         $this->setting('seo_noindex_profiles', '0');
 

@@ -85,16 +85,16 @@ Notes:
 - This needs fof/sitemap 3.1.0 or later; Composer refuses older versions next
   to FoF SEO.
 - From fof/sitemap 3.3.0, while **De-index profile pages** is on, fof/sitemap's
-  settings page shows a note linking here instead of its own profile options,
+  settings page shows a note linking to FoF SEO's **Indexing** tab instead of its own profile options,
   which would change nothing.
 - Upgrading an existing forum? See [Upgrading](upgrading.md) for what changes.
 
 ## Telling search engines about your sitemap
 
 After the sitemap is live, submit it to the search engines you care about. FoF
-SEO's **Search engine information** admin page walks through registering with
-Google Search Console, Bing Webmaster Tools, Yandex.Webmaster and Yahoo, and
-where to provide your `sitemap.xml` URL in each.
+SEO's **Search engines** admin tab walks through registering with
+Google Search Console, Bing Webmaster Tools (which also covers Yahoo) and
+Yandex Webmaster, and where to provide your `sitemap.xml` URL in each.
 
 > **Historical note:** earlier versions of this extension shipped their own
 > robots.txt editor. That responsibility now lives entirely in fof/sitemap to

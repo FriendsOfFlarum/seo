@@ -8,15 +8,17 @@ fof-seo:
       title: Search Engine Optimization
       tools: Tools
       health_check: Health check
-      seo_settings: SEO settings
-      sitemap_info: Sitemap information
-      search_engines_info: Search engine information
-      setup_ssl: Set up SSL
+      search_engines_info: Search engines
 
     dashboard:
       widget:
         review_prompt: "It's time to review your SEO settings!"
         cta: Do the health-check!
+
+    tabs:
+      search: Search & sharing
+      indexing: Indexing
+      links: Links
 
     sections:
       search_results:
@@ -30,12 +32,11 @@ fof-seo:
         label: Links
 
     sitemap_settings:
-      profiles_label: User profiles
       profiles_noindexed: FoF SEO keeps user profiles out of search results, so they are left out of the sitemap as well. To change this, see <a>FoF SEO's settings</a>.
 
     settings:
       info:
-        overview: This page contains some other settings from around the admin area. However, it's good to have a good overview about these settings. Do not forget to do the SEO check.
+        overview: The forum description is the same setting as on the Basics page.
 
       twitter_card:
         heading: X (formerly Twitter) card size
@@ -72,53 +73,18 @@ fof-seo:
 
     pages:
       search_engines:
-        heading: Submit your website to Search Engines
-        intro: It is good practice to let Search Engines know your site is exists. This page will guide you in doing this succesfully.
-        sitemap_tip: It is recommended to have a sitemap ready before completing this guide. If you don't have a sitemap yet, <a>click here to read more about them</a>.
-        google_heading: Add your website to the Google search results
-        google_visit: If you want to add your website to the Google search results, visit the {link}. You'll need to add your website and verify that you're the owner of the associated domain name.
-        google_www: "When you enter your domain you need to answer the following question for yourself: Do you want to use the 'www' sub-domain in the search results? You can <strong>not</strong> change this later. Registering your domain in the Google Search Console multiple times won't result in a better ranking."
-        google_sitemap: When you completed the registration in the Google Search Console, visit the <b>Sitemaps</b> page. Pass your <b>sitemap.xml</b> to Google. Make sure that Google can crawl your sitemap and will keep doing this.
-        bing_heading: Add your website to the Bing search results
-        bing_visit: If you want to add your website to the Bing search results, visit the {link} and complete the given steps. Not all fields are required.
-        bing_sitemap: Don't forget to configure your sitemap URL. After you verified your website you're all set and Bing will now index your website.
-        yandex_heading: Add your website to the Yandex search results
-        yandex_visit: If you want to add your website to the Yandex search results, visit the {link} and follow the given steps.
-        yandex_sitemap: Don't forget to configure the sitemap in the Yandex.Webmaster.
-        yahoo_heading: Add your website to the Yahoo search results
-        yahoo_body: If you want to add your website to the Yahoo search results, finish your Bing search results registration. Yahoo will use that data.
-        confirm_button: I have read this
-
-      sitemap:
-        why_heading: Why should you use a sitemap?
-        why_body: A sitemap is a XML file with a list of all the available pages on your website. It will be used by crawlers and search engines to find pages on your website.
-        generated_note: The sitemap file is automatically generated and does not need any maintenance.
-        which_extension_heading: What extension should I install?
-        which_extension_body: '{link} is the suggested extension to install for Flarum. We strongly recommend you to install and activate this extension.'
-        which_extension_details: This extension will make sure crawlers will find your forum <b>discussions</b>, <b>tags</b> (when extension is enabled) and <b>Pages</b> extension (when extension is installed and enabled). It will automatically make an sitemap.xml available.
-        robots_heading: What about robots.txt?
-        robots_body: The same extension also generates a <b>robots.txt</b> for your forum. This file tells search engines which areas they may crawl and points them to your sitemap, so installing it takes care of both files at once — there is nothing extra to configure.
-        just_installed_heading: I just installed the extension
-        just_installed_body: In that case, activate it by clicking the extension in the sidebar at the left . Then this warning will disappear.
-
-      ssl:
-        intro_heading: Why do I need an secure connection?
-        intro_body: Safety and privacy awareness on the web is on the rise. <b>Almost every</b> developer/website owner want their website safe to use for their visitors so they won't need to be afraid that their data will be compromised by hackers or website-impersonators.
-        rankings_heading: Search engines {icon} secure connections
-        rankings_body: When you do not have a secure connection to your website, search engines will rank your site much lower then other sites, or even won't index it.
-        rankings_body_ssl: When you have SSL available, your website will get an higher rank and will be indexed.
-        what_heading: What is SSL or TLS?
-        what_body: "The most people know <b>https</b> that's used for secure connections as SSL: <i>Secure Sockets Layer</i>. Officially it's called TLS: <i>Transport Layer Security</i>. This method is used to create a secure connection to your webserver what will prevent attackers or other webservers to impersonate your website and keep your visitors safe. The SSL connection will be broken if that happens and the visitors browsers will warning the user that's it's not trusted."
-        how_heading: How to add SSL to your website?
-        how_body: For people who are using a webhosting, the most common way is to enter the webhosting panel, go to the hosting-settings of your website and click SSL. You can follow the steps to add SSL to your website. The most webhosting companies nowadays are supporting the popular certificate issuer {link}.
-        added_heading: Okay, I added SSL!
-        added_body: Great! Now, change your <b>config.php</b> and change the <b>''url''</b> to <b>https</b>!
-        no_ssl_heading: What if I do not want to add SSL?
-        no_ssl_body: In that case, you can uninstall this extension as search engines <b>won't index your forum</b> or rank them far below other sites due safety reasons.
+        heading: Submit your forum to search engines
+        intro: Search engines find most sites on their own, but submitting your forum and its sitemap gets it crawled sooner, and shows you how it's doing in their results.
+        sitemap_url: "Your sitemap is at {url}. Submit that address in each of these:"
+        sitemap_missing: You don't have a sitemap yet. Install FoF Sitemap first, as the <a>health check</a> explains, then submit your forum here.
+        sitemap_disabled: You don't have a sitemap yet. Enable FoF Sitemap first, as the <a>health check</a> explains, then submit your forum here.
+        google: In {link}, add your forum as a property and verify that you own it, then submit your sitemap on the <b>Sitemaps</b> page.
+        bing: In {link}, add your forum (you can import it from Google Search Console), then submit your sitemap. Yahoo shows Bing's results, so this covers Yahoo too.
+        yandex: In {link}, add your forum and verify it, then submit your sitemap.
+        confirm_button: I've submitted my forum
 
       health:
         legend: For optimal search engine results, make sure all checks are green.
-        default_button: Update setting
 
         table:
           technique: Technique
@@ -137,9 +103,8 @@ fof-seo:
             button: Update description
 
           ssl:
-            label: Checks whether your site has a secure connection available (SSL/TLS)
-            reason: Your forum does not force a SSL/TLS connection (a secure connection to your website). Most search engines won't index your website or lower your ranking if you have no secure connection available.
-            button: How to set up SSL
+            label: Checks whether your forum uses a secure connection (HTTPS)
+            reason: "Your forum's address doesn't start with https://. Search engines rank sites without a secure connection lower, and browsers mark them as not secure. Most hosts can add a free certificate, for example from <a>Let's Encrypt</a>, in their control panel. Then change the <code>url</code> in your forum's config.php to start with https://."
 
           social_media:
             label: Set Up a social media image
@@ -147,17 +112,10 @@ fof-seo:
             button: Update image
 
           sitemap:
-            label: Checks whether your forum has a sitemap available
-            reason: It is highly recommended to install the FriendsOfFlarum Sitemap extension!
-            button: Read more about adding a sitemap
-
-          robots:
-            label: Checks whether your forum has a robots.txt available
-            reason: Your robots.txt is provided by the FriendsOfFlarum Sitemap extension. Install and enable it to make a robots.txt available to search engines.
-            button: Read more about adding a robots.txt
-
-          meta_tags:
-            label: Checks whether your forum has meta tags available (generated by this plugin)
+            label: Checks whether your forum has a sitemap and robots.txt
+            reason_missing: FoF SEO doesn't make these itself. Install <a>FoF Sitemap</a> with <code>composer require fof/sitemap</code>, then enable it under Extensions.
+            reason_disabled: FoF Sitemap is installed but not enabled. Enable it to give search engines a sitemap and robots.txt.
+            button_enable: Open FoF Sitemap
 
           search_engines:
             label: Register your forum to search engines
