@@ -9,9 +9,8 @@ export default class HealthCheck extends Page {
     forumDescription(): JSX.Element;
     siteUsesSSL(): JSX.Element;
     socialMediaImage(): JSX.Element;
+    /** fof/sitemap provides both the sitemap and robots.txt. */
     hasSitemap(): JSX.Element;
-    hasRobotsTxt(): JSX.Element;
-    tagsAvailable(): JSX.Element;
     registeredSearchEngines(): JSX.Element;
     reviewAgain(): JSX.Element;
     settingsUrl(): string;
