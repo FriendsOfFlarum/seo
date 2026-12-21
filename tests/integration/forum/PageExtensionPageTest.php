@@ -106,8 +106,8 @@ class PageExtensionPageTest extends ForumHtmlTestCase
         foreach (['/', '/pages/home', '/p/1-about-us'] as $path) {
             $html = $this->fetchForumHtml($path);
 
-            $this->assertSame('http://localhost', $this->findCanonicalUrl($html));
-            $this->assertSame('http://localhost', $this->findMetaByProperty($html, 'og:url'));
+            $this->assertSame('http://localhost/', $this->findCanonicalUrl($html));
+            $this->assertSame('http://localhost/', $this->findMetaByProperty($html, 'og:url'));
             $this->assertSame('About us', $this->findMetaByProperty($html, 'og:title'));
         }
     }
