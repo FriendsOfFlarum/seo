@@ -84,6 +84,9 @@ Notes:
   scheduled build.
 - This needs fof/sitemap 3.1.0 or later; Composer refuses older versions next
   to FoF SEO.
+- From fof/sitemap 3.3.0, while **De-index profile pages** is on, fof/sitemap's
+  settings page shows a note linking here instead of its own profile options,
+  which would change nothing.
 - Upgrading an existing forum? See [Upgrading](upgrading.md) for what changes.
 
 ## Telling search engines about your sitemap
