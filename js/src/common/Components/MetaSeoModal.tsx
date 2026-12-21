@@ -154,9 +154,11 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
         this.initialLoading = false;
         this.initializeData();
       })
-      .then(() => {
-        m.redraw();
-      });
+      .then(
+        () => m.redraw(),
+        // The request has already shown its error alert.
+        () => this.hide()
+      );
   }
 
   content() {

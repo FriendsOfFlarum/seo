@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import app from 'flarum/forum/app';
 import ModalManagerState from 'flarum/common/states/ModalManagerState';
@@ -26,4 +27,17 @@ it('suggests the page description in the custom X and Open Graph descriptions al
 
   // Meta description, keywords, X description, Open Graph description.
   expect(placeholders(out).slice(-2)).toEqual([description, description]);
+});
+
+it('closes when the meta of an object cannot be loaded', async () => {
+  const find = jest.spyOn(app.store, 'find').mockRejectedValue(new Error('Not found'));
+  const animateHide = jest.fn();
+
+  mq(MetaSeoModal, { objectType: 'widgets', objectId: 1, state: new ModalManagerState(), animateShow: () => {}, animateHide });
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(find).toHaveBeenCalledWith('seo_meta', 'widgets-1');
+  expect(animateHide).toHaveBeenCalled();
+
+  find.mockRestore();
 });

@@ -99,7 +99,8 @@ return [
     (new SEO())
       ->addExtender('index', SeoPage\IndexPage::class)
       ->addExtender('profile', SeoPage\ProfilePage::class)
-      ->addExtender('discussion', SeoPage\DiscussionPage::class),
+      ->addExtender('discussion', SeoPage\DiscussionPage::class)
+      ->objectType('discussions', FlarumDiscussion::class),
 
     (new Extend\Event())
       ->subscribe(Subscribers\DiscussionSubscriber::class)
@@ -112,7 +113,8 @@ return [
 
           (new SEO())
             ->addExtender('tag', SeoPage\TagPage::class)
-            ->addExtender('tags', SeoPage\TagsPage::class),
+            ->addExtender('tags', SeoPage\TagsPage::class)
+            ->objectType('tags', \Flarum\Tags\Tag::class),
       ])
       ->whenExtensionEnabled('fof-best-answer', fn () => [
           (new SEO())
@@ -120,7 +122,8 @@ return [
       ])
       ->whenExtensionEnabled('fof-pages', fn () => [
           (new SEO())
-            ->addExtender('page_extension', SeoPage\PageExtensionPage::class),
+            ->addExtender('page_extension', SeoPage\PageExtensionPage::class)
+            ->objectType('pages', \FoF\Pages\Page::class),
       ])
       ->whenExtensionEnabled('fof-user-directory', fn () => [
           (new SEO())
@@ -128,7 +131,7 @@ return [
       ])
       ->whenExtensionEnabled('flarum-mcp', fn () => [
           (new \Flarum\Mcp\Extend\Mcp())
-            ->describe('seoMeta', 'Per-page SEO overrides (title, meta description, keywords, robots directives, Open Graph and Twitter titles, descriptions and images) for a discussion, tag or fof/pages page, identified by objectType (its table, such as discussions) and objectId. Listing, fetching or updating them directly needs the permission to configure SEO; a discussion includes its own.'),
+            ->describe('seoMeta', 'Per-page SEO overrides (title, meta description, keywords, robots directives, Open Graph and Twitter titles, descriptions and images) for a discussion, tag or fof/pages page, identified by objectType (its table, such as discussions) and objectId. Listing, fetching or updating them directly needs the permission to configure SEO and covers only objects the user can see; a discussion includes its own.'),
       ])
       ->whenExtensionEnabled('fof-merge-discussions', fn () => [
           (new Extend\Event())
