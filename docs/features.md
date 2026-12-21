@@ -4,10 +4,8 @@ Open the extension's settings from *Administration → Extensions → FoF SEO*. 
 page is organised into tabs:
 
 - **Health check** — an audit of your SEO setup (see below).
-- **SEO settings** — the main configuration fields.
-- **Sitemap information** — guidance on installing [fof/sitemap](sitemap-and-robots.md).
-- **Search engine information** — a guide to submitting your site to Google, Bing, Yandex and Yahoo.
-- **Set up SSL** — why a secure connection matters and how to enable it.
+- **Search & sharing**, **Indexing** and **Links** — the settings, described below. Admin search finds each setting and opens its tab.
+- **Search engines** — how to submit your forum and its sitemap to Google, Bing (which also covers Yahoo) and Yandex.
 - **Permissions** — who may configure SEO.
 
 ## Health check
@@ -22,7 +20,9 @@ engines.
 The dashboard widget will also prompt you to re-review your settings every couple
 of months.
 
-## SEO settings
+## Settings
+
+The forum description, social image, X card size and **Include replies** are under **Search & sharing**; the de-index settings under **Indexing**; the do-follow list under **Links**.
 
 | Setting | What it controls |
 | --- | --- |

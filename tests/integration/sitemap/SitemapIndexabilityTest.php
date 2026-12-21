@@ -35,10 +35,10 @@ class SitemapIndexabilityTest extends ForumHtmlTestCase
         $this->extension('flarum-tags', 'fof-sitemap', 'fof-seo');
 
         $this->setting('forum_title', 'Example Forum');
-        // fof/sitemap lists tags with more than N discussions and users with
-        // more than N comments; 0 lets every fixture through the thresholds.
-        $this->setting('fof-sitemap.model.tags.discussion.minimum_item_threshold', 0);
-        $this->setting('fof-sitemap.model.user.comments.minimum_item_threshold', 0);
+        // fof/sitemap lists tags with at least N discussions and users with at
+        // least N comments; 1 lets every fixture through but the empty ones.
+        $this->setting('fof-sitemap.model.tags.discussion.minimum_item_threshold', 1);
+        $this->setting('fof-sitemap.model.user.comments.minimum_item_threshold', 1);
 
         $now = Carbon::parse('2026-01-01 12:00:00');
         $tag = fn (int $id, string $slug, ?int $parentId = null, array $extra = []) => array_merge([

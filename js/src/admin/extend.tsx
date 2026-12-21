@@ -9,6 +9,7 @@ import SettingsPage from './Pages/SettingsPage';
 import NoindexTagsSetting from './components/Forms/NoindexTagsSetting';
 import { DOFOLLOW_DOMAINS_TYPE } from './extenders/extendFormGroup';
 import { SEO_PERMISSION_CATEGORY } from './permissions';
+import sitemapSettings from './sitemapSettings';
 
 const field = (label: Mithril.Children, help: Mithril.Children, control?: Mithril.Children): Mithril.Children => (
   <div className="Form-group">
@@ -23,42 +24,43 @@ const indexItem = (id: string, section: string, label: string, help: string) => 
   section,
   label: extractText(app.translator.trans(label)),
   help: extractText(app.translator.trans(help)),
-  link: app.route('extension', { id: 'fof-seo', tab: 'settings' }),
 });
 
 export default [
   new Extend.Admin() //
     .page(SettingsPage)
-    .tab(() => ({ id: 'settings', label: app.translator.trans('fof-seo.admin.header.seo_settings'), icon: 'fas fa-cogs' }))
+    .tab(() => ({ id: 'search', label: app.translator.trans('fof-seo.admin.tabs.search'), icon: 'fas fa-share-alt' }), 30)
+    .tab(() => ({ id: 'indexing', label: app.translator.trans('fof-seo.admin.tabs.indexing'), icon: 'fas fa-robot' }), 20)
+    .tab(() => ({ id: 'links', label: app.translator.trans('fof-seo.admin.tabs.links'), icon: 'fas fa-link' }), 10)
     .section(() => ({
       id: 'search-results',
-      tab: 'settings',
+      tab: 'search',
       icon: 'fas fa-search',
       label: app.translator.trans('fof-seo.admin.sections.search_results.label'),
       description: app.translator.trans('fof-seo.admin.settings.info.overview'),
     }))
     .section(() => ({
       id: 'social',
-      tab: 'settings',
+      tab: 'search',
       icon: 'fas fa-share-alt',
       label: app.translator.trans('fof-seo.admin.sections.social.label'),
     }))
     .section(() => ({
       id: 'structured-data',
-      tab: 'settings',
+      tab: 'search',
       icon: 'fas fa-code',
       label: app.translator.trans('fof-seo.admin.sections.structured_data.label'),
       description: app.translator.trans('fof-seo.admin.sections.structured_data.description'),
     }))
     .section(() => ({
       id: 'indexing',
-      tab: 'settings',
+      tab: 'indexing',
       icon: 'fas fa-robot',
       label: app.translator.trans('fof-seo.admin.settings.indexing.heading'),
     }))
     .section(() => ({
       id: 'links',
-      tab: 'settings',
+      tab: 'links',
       icon: 'fas fa-link',
       label: app.translator.trans('fof-seo.admin.sections.links.label'),
     }))
@@ -173,4 +175,5 @@ export default [
       SEO_PERMISSION_CATEGORY,
       90
     ),
+  new Extend.Conditional().whenExtensionEnabled('fof-sitemap', () => [sitemapSettings]),
 ];

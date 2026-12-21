@@ -6,20 +6,51 @@ import type Mithril from 'mithril';
 
 import HealthCheck from './HealthCheck';
 import RegisterToSearchEngines from './RegisterToSearchEngines';
-import SSLPage from './SSLPage';
-import Sitemap from './Sitemap';
 
 const CORE_SETTINGS = ['forum_description'];
+
+const LEGACY_TABS = new Map([
+  ['settings', 'search'],
+  ['sitemap', 'health'],
+  ['ssl', 'health'],
+]);
+
+/**
+ * Where an old link should go: links named the tab `?page=`, and some tabs have since
+ * moved or been merged. Returns nothing when the link is current.
+ */
+export function legacyTab(tab: string | undefined, page: string | undefined): string | undefined {
+  const requested = tab || page;
+
+  if (!requested) return undefined;
+
+  return LEGACY_TABS.get(requested) ?? (tab ? undefined : requested);
+}
 
 export default class SettingsPage extends ExtensionPage {
   oninit(vnode: Mithril.Vnode<ExtensionPageAttrs, this>) {
     super.oninit(vnode);
 
-    // Old links name the tab `?page=`. Core keys the page on every route param
-    // but `tab`, so a later tab switch would remount it and lose unsaved changes.
+    this.redirectLegacyTab(this.attrs.tab);
+  }
+
+  // Core reuses this page when only the tab changes, so an old link followed from here lands in onbeforeupdate.
+  onbeforeupdate(vnode: Mithril.VnodeDOM<ExtensionPageAttrs, this>) {
+    super.onbeforeupdate(vnode);
+
+    this.redirectLegacyTab(vnode.attrs.tab);
+  }
+
+  /**
+   * Core keys the page on every route param but `tab`, so a redirect that changed
+   * another param would remount it and lose unsaved changes.
+   */
+  redirectLegacyTab(tab: string | undefined) {
     const page = m.route.param('page');
-    if (!this.attrs.tab && typeof page === 'string') {
-      m.route.set(app.route('extension', { id: this.extension.id, tab: page }), undefined, { replace: true });
+    const target = legacyTab(tab, typeof page === 'string' ? page : undefined);
+
+    if (target) {
+      m.route.set(app.route('extension', { id: this.extension.id, tab: target }), undefined, { replace: true });
     }
   }
 
@@ -56,13 +87,11 @@ export default class SettingsPage extends ExtensionPage {
     const items = super.pageTabItems();
 
     items.add('health', { id: 'health', label: app.translator.trans('fof-seo.admin.header.health_check'), icon: 'fas fa-heartbeat' }, 100);
-    items.add('sitemap', { id: 'sitemap', label: app.translator.trans('fof-seo.admin.header.sitemap_info'), icon: 'fas fa-sitemap' }, 8);
     items.add(
       'search-engines',
       { id: 'search-engines', label: app.translator.trans('fof-seo.admin.header.search_engines_info'), icon: 'fas fa-search' },
-      6
+      5
     );
-    items.add('ssl', { id: 'ssl', label: app.translator.trans('fof-seo.admin.header.setup_ssl'), icon: 'fas fa-shield-alt' }, 4);
 
     return items;
   }
@@ -82,9 +111,7 @@ export default class SettingsPage extends ExtensionPage {
   infoPages(): Record<string, () => Mithril.Children> {
     return {
       health: () => <HealthCheck />,
-      sitemap: () => <Sitemap />,
       'search-engines': () => <RegisterToSearchEngines />,
-      ssl: () => <SSLPage />,
     };
   }
 }

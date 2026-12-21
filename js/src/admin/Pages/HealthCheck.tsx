@@ -3,6 +3,8 @@ import Page from 'flarum/common/components/Page';
 import Button from 'flarum/common/components/Button';
 import saveSettings from 'flarum/admin/utils/saveSettings';
 import Icon from 'flarum/common/components/Icon';
+import Link from 'flarum/common/components/Link';
+import isExtensionEnabled from 'flarum/admin/utils/isExtensionEnabled';
 import type Mithril from 'mithril';
 
 type PassState = true | false | 'must';
@@ -34,9 +36,7 @@ export default class HealthCheck extends Page {
             {this.siteUsesSSL()}
             {this.socialMediaImage()}
             {this.hasSitemap()}
-            {this.hasRobotsTxt()}
             {this.registeredSearchEngines()}
-            {this.tagsAvailable()}
             {this.reviewAgain()}
           </tbody>
         </table>
@@ -71,7 +71,7 @@ export default class HealthCheck extends Page {
   }
 
   siteUsesSSL() {
-    const passed: PassState = app.forum.attribute<string>('baseUrl').indexOf('https://') >= 0 ? true : 'must';
+    const passed: PassState = app.forum.attribute<string>('baseUrl').startsWith('https://') ? true : 'must';
 
     return (
       <tr>
@@ -79,11 +79,9 @@ export default class HealthCheck extends Page {
           {app.translator.trans('fof-seo.admin.pages.health.checks.ssl.label')}
           {this.notPassedError(
             passed,
-            app.translator.trans('fof-seo.admin.pages.health.checks.ssl.reason'),
-            app.translator.trans('fof-seo.admin.pages.health.checks.ssl.button'),
-            app.route('extension', {
-              id: 'fof-seo',
-              tab: 'ssl',
+            app.translator.trans('fof-seo.admin.pages.health.checks.ssl.reason', {
+              a: <Link external={true} href="https://letsencrypt.org/" target="_blank" />,
+              code: <code />,
             })
           )}
         </td>
@@ -112,57 +110,31 @@ export default class HealthCheck extends Page {
     );
   }
 
+  /** fof/sitemap provides both the sitemap and robots.txt. */
   hasSitemap() {
-    const enabled = app.data.settings.extensions_enabled || '';
-    const passed: PassState = enabled.indexOf('fof-sitemap') !== -1;
+    const passed: PassState = isExtensionEnabled('fof-sitemap');
+    const installed = !!app.data.extensions['fof-sitemap'];
 
     return (
       <tr>
         <td>
           {app.translator.trans('fof-seo.admin.pages.health.checks.sitemap.label')}
-          {this.notPassedError(
-            passed,
-            app.translator.trans('fof-seo.admin.pages.health.checks.sitemap.reason'),
-            app.translator.trans('fof-seo.admin.pages.health.checks.sitemap.button'),
-            app.route('extension', {
-              id: 'fof-seo',
-              tab: 'sitemap',
-            })
-          )}
+          {installed
+            ? this.notPassedError(
+                passed,
+                app.translator.trans('fof-seo.admin.pages.health.checks.sitemap.reason_disabled'),
+                app.translator.trans('fof-seo.admin.pages.health.checks.sitemap.button_enable'),
+                app.route('extension', { id: 'fof-sitemap' })
+              )
+            : this.notPassedError(
+                passed,
+                app.translator.trans('fof-seo.admin.pages.health.checks.sitemap.reason_missing', {
+                  a: <Link external={true} href="https://github.com/FriendsOfFlarum/sitemap" target="_blank" />,
+                  code: <code />,
+                })
+              )}
         </td>
         {this.passed(passed)}
-      </tr>
-    );
-  }
-
-  hasRobotsTxt() {
-    const enabled = app.data.settings.extensions_enabled || '';
-    const passed: PassState = enabled.indexOf('fof-sitemap') !== -1;
-
-    return (
-      <tr>
-        <td>
-          {app.translator.trans('fof-seo.admin.pages.health.checks.robots.label')}
-          {this.notPassedError(
-            passed,
-            app.translator.trans('fof-seo.admin.pages.health.checks.robots.reason'),
-            app.translator.trans('fof-seo.admin.pages.health.checks.robots.button'),
-            app.route('extension', {
-              id: 'fof-seo',
-              tab: 'sitemap',
-            })
-          )}
-        </td>
-        {this.passed(passed)}
-      </tr>
-    );
-  }
-
-  tagsAvailable() {
-    return (
-      <tr>
-        <td>{app.translator.trans('fof-seo.admin.pages.health.checks.meta_tags.label')}</td>
-        {this.passed(true)}
       </tr>
     );
   }
@@ -229,7 +201,7 @@ export default class HealthCheck extends Page {
   }
 
   settingsUrl(): string {
-    return app.route('extension', { id: 'fof-seo', tab: 'settings' });
+    return app.route('extension', { id: 'fof-seo', tab: 'search' });
   }
 
   passed(passed: PassState): Mithril.Children {
@@ -256,32 +228,29 @@ export default class HealthCheck extends Page {
     );
   }
 
-  notPassedError(
-    passed: PassState,
-    reason: Mithril.Children,
-    buttonText: Mithril.Children = app.translator.trans('fof-seo.admin.pages.health.default_button'),
-    url: string | (() => void) = app.route('seoSettings')
-  ): Mithril.Children {
+  notPassedError(passed: PassState, reason: Mithril.Children, buttonText?: Mithril.Children, url?: string | (() => void)): Mithril.Children {
     if (passed === true) return null;
 
     return (
       <div className="row-not-passed-error">
         {reason}
 
-        <div className="button-container">
-          <Button
-            className="Button"
-            onclick={() => {
-              if (typeof url === 'string') {
-                m.route.set(url);
-              } else {
-                url();
-              }
-            }}
-          >
-            {buttonText}
-          </Button>
-        </div>
+        {buttonText && url ? (
+          <div className="button-container">
+            <Button
+              className="Button"
+              onclick={() => {
+                if (typeof url === 'string') {
+                  m.route.set(url);
+                } else {
+                  url();
+                }
+              }}
+            >
+              {buttonText}
+            </Button>
+          </div>
+        ) : null}
       </div>
     );
   }

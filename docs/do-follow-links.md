@@ -10,7 +10,7 @@ websites, or any source you're happy to vouch for.
 
 ## Managing the list
 
-Under *Administration → Extensions → FoF SEO → SEO settings → Links*, add
+Under *Administration → Extensions → FoF SEO → Links*, add
 domains to **Do-follow domains**, then save the page with the other settings.
 
 Enter a domain without the `https://` scheme. Links to it and to its
