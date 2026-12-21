@@ -126,6 +126,17 @@ class FormatLinksTest extends TestCase
         $this->assertStringContainsString('target="_blank"', $html);
     }
 
+    #[Test]
+    public function subdomain_of_a_listed_domain_does_not_get_nofollow(): void
+    {
+        $this->setting('seo_dofollow_domains', json_encode(['trusted.co.uk']));
+
+        $html = $this->postReplyAndGetContentHtml('See https://docs.trusted.co.uk/page and https://other.co.uk/page.');
+
+        $this->assertStringContainsString('href="https://docs.trusted.co.uk/page" rel="noopener"', $html);
+        $this->assertStringContainsString('href="https://other.co.uk/page" rel="ugc noopener nofollow"', $html);
+    }
+
     /**
      * GH — this extension used to append a template normalizer that rewrote
      * every <a> in every template to rel="{@rel}" target="{@target}". Those

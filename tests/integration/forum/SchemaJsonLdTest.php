@@ -48,6 +48,34 @@ class SchemaJsonLdTest extends ForumHtmlTestCase
         $this->assertSame('Example Forum', $website['name'] ?? null);
     }
 
+    /**
+     * A forum without a logo or description gets neither key on its publisher
+     * rather than `"logo": null` / `"description": ""`.
+     */
+    #[Test]
+    public function publisher_omits_empty_logo_and_description(): void
+    {
+        $this->setting('forum_description', '');
+
+        $publisher = $this->findSchemaEntry($this->fetchForumHtml('/'), 'WebPage')['publisher'] ?? null;
+
+        $this->assertSame('Organization', $publisher['@type'] ?? null);
+        $this->assertSame('Example Forum', $publisher['name'] ?? null);
+        $this->assertArrayNotHasKey('logo', $publisher);
+        $this->assertArrayNotHasKey('description', $publisher);
+    }
+
+    #[Test]
+    public function publisher_keeps_a_set_logo_and_description(): void
+    {
+        $this->setting('logo_path', 'logo-abc.png');
+
+        $publisher = $this->findSchemaEntry($this->fetchForumHtml('/'), 'WebPage')['publisher'] ?? null;
+
+        $this->assertSame('http://localhost/assets/logo-abc.png', $publisher['logo'] ?? null);
+        $this->assertSame('An example forum.', $publisher['description'] ?? null);
+    }
+
     #[Test]
     public function every_forum_page_emits_the_website_search_action_entry(): void
     {
@@ -60,13 +88,38 @@ class SchemaJsonLdTest extends ForumHtmlTestCase
 
         $this->assertSame('SearchAction', $website['potentialAction']['@type'] ?? null);
         $this->assertSame(
-            'http://localhost/?q={search_term_string}',
+            'http://localhost/opensearch/search?q={search_term_string}',
             $website['potentialAction']['target'] ?? null
         );
         $this->assertSame(
             'required name=search_term_string',
             $website['potentialAction']['query-input'] ?? null
         );
+    }
+
+    /**
+     * `/?q=` only searches when the discussion list is the homepage; core's
+     * OpenSearch route sends the query to wherever the list is.
+     */
+    #[Test]
+    public function search_action_target_reaches_the_discussion_list_when_it_is_not_the_homepage(): void
+    {
+        $this->extension('flarum-tags');
+        $this->setting('default_route', '/tags');
+
+        $html = $this->fetchForumHtml('/');
+        $this->assertNotNull($this->findSchemaEntry($html, 'CollectionPage'), 'precondition: the tags page is the homepage');
+
+        $website = $this->findSchemaEntry($html, 'WebSite');
+        $target = str_replace('{search_term_string}', 'hello', $website['potentialAction']['target'] ?? '');
+        parse_str((string) parse_url($target, PHP_URL_QUERY), $query);
+
+        $response = $this->send(
+            $this->request('GET', (string) parse_url($target, PHP_URL_PATH))->withQueryParams($query)
+        );
+
+        $this->assertSame(302, $response->getStatusCode());
+        $this->assertSame('http://localhost/all?q=hello', $response->getHeaderLine('Location'));
     }
 
     #[Test]
@@ -188,5 +241,18 @@ class SchemaJsonLdTest extends ForumHtmlTestCase
                 "Expected at least one JSON-LD entry on {$path}."
             );
         }
+    }
+
+    #[Test]
+    public function json_ld_block_contains_no_markup_characters(): void
+    {
+        $title = "A <b> & 'c' \"d\"";
+        $this->setting('forum_title', $title);
+
+        $html = $this->fetchForumHtml('/');
+
+        $this->assertSame(1, preg_match('~<script type="application/ld\+json"[^>]*>(.*?)</script>~s', $html, $matches));
+        $this->assertDoesNotMatchRegularExpression("/[<>&']/", $matches[1]);
+        $this->assertSame($title, $this->findSchemaEntry($html, 'WebSite')['name'] ?? null);
     }
 }

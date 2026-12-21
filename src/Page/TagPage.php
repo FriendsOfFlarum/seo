@@ -17,11 +17,12 @@ use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
 use Flarum\Http\UrlGenerator;
 use Flarum\Tags\Tag;
+use Flarum\User\Guest;
 use FoF\Seo\Breadcrumb\Crumb;
 use FoF\Seo\Breadcrumb\TagBreadcrumb;
+use FoF\Seo\Indexability\IndexabilityPolicy;
 use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\SeoProperties;
-use FoF\Seo\TagIndexingPolicy;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Arr;
 use Psr\Http\Message\ServerRequestInterface;
@@ -36,7 +37,7 @@ class TagPage implements PageDriverInterface
     public function __construct(
         protected readonly TranslatorInterface $translator,
         Dispatcher $events,
-        protected readonly TagIndexingPolicy $tagIndexingPolicy,
+        protected readonly IndexabilityPolicy $indexability,
         protected readonly UrlGenerator $urlGenerator,
         protected readonly SlugManager $slugManager,
     ) {
@@ -99,14 +100,13 @@ class TagPage implements PageDriverInterface
 
         // Breadcrumb: Home › Tags › {ancestors} › {this tag}. The tag itself is
         // the current page, so it has no url.
-        $tagBreadcrumb = new TagBreadcrumb($this->urlGenerator);
+        $tagBreadcrumb = new TagBreadcrumb($this->urlGenerator, $this->slugManager);
         $tagBreadcrumb->pushAncestorsOf($properties->breadcrumb(), $tag);
         $properties->breadcrumb()->push(new Crumb($tag->name));
 
-        // List the tag's most recent public discussions as a schema.org ItemList.
+        // As a guest sees them: a signed-in viewer must not widen what crawlers get.
         $discussions = $tag->discussions()
-            ->where('is_private', false)
-            ->whereNull('hidden_at')
+            ->whereVisibleTo(new Guest())
             ->latest('last_posted_at')
             ->limit(20)
             ->get();
@@ -127,9 +127,8 @@ class TagPage implements PageDriverInterface
         ]);
 
         // Keep the listing page of an admin-excluded tag out of the index (GH #117).
-        // Overrides the robots directive set by generateTagsFromMetaData above.
-        if ($this->tagIndexingPolicy->shouldNoindex([$tag])) {
-            $properties->setMetaTag('robots', 'noindex, follow');
+        if ($this->indexability->tagsNoindexed([$tag])) {
+            $properties->addRobotsDirectives(['noindex']);
         }
     }
 }

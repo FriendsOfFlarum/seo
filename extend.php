@@ -21,11 +21,18 @@ use Flarum\Extend;
 use FoF\Seo\Api\AttachForumResourceFields;
 use FoF\Seo\Extend\SEO;
 use FoF\Seo\Formatter\FormatLinks;
+use FoF\Seo\Integration\Sitemap\ConstrainDiscussions;
+use FoF\Seo\Integration\Sitemap\ConstrainPages;
+use FoF\Seo\Integration\Sitemap\ConstrainStaticUrls;
+use FoF\Seo\Integration\Sitemap\ConstrainTags;
+use FoF\Seo\Integration\Sitemap\ConstrainUsers;
+use FoF\Seo\Integration\Sitemap\Robots;
 use FoF\Seo\Listeners\PageListener;
 use FoF\Seo\Page as SeoPage;
 use FoF\Seo\SeoMeta\SeoMeta;
 
 return [
+    (new Extend\ServiceProvider())->register(Provider\DiscussionContextProvider::class),
     (new Extend\Frontend('forum'))
       ->content(PageListener::class)
       ->js(__DIR__.'/js/dist/forum.js')
@@ -53,11 +60,12 @@ return [
     (new Extend\Console())
       ->command(Console\FixSvgSocialImagesCommand::class),
 
-    // Cap how many replies are emitted as schema.org Comment nodes when the
-    // post crawler is enabled. Rendering each reply is the dominant cost on
-    // page load, so bound it; Google only needs the comments shown on the page.
     (new Extend\Settings())
-      ->default('seo_post_crawler_limit', 100),
+      // The admin page counts a setting with no value as an unsaved change.
+      ->default('seo_post_crawler', true)
+      ->default('seo_twitter_card_size', 'large')
+      ->default('seo_noindex_profiles', false)
+      ->default('seo_dofollow_domains', '[]'),
 
     // FormatLinks sets rel/target on URL tags at render time. Core's
     // Formatter::configureExternalLinks() is what copies them onto the
@@ -118,8 +126,39 @@ return [
           (new SEO())
             ->addExtender('fof_user_directory', SeoPage\UserDirectoryPage::class),
       ])
+      ->whenExtensionEnabled('flarum-mcp', fn () => [
+          (new \Flarum\Mcp\Extend\Mcp())
+            ->describe('seoMeta', 'Per-page SEO overrides (title, meta description, keywords, robots directives, Open Graph and Twitter titles, descriptions and images) for a discussion, tag or fof/pages page, identified by objectType (its table, such as discussions) and objectId. Listing, fetching or updating them directly needs the permission to configure SEO; a discussion includes its own.'),
+      ])
       ->whenExtensionEnabled('fof-merge-discussions', fn () => [
           (new Extend\Event())
             ->subscribe(Subscribers\MergeDiscussionsSubscriber::class),
+      ])
+      // fof/seo decides what may be indexed (Indexability\IndexabilityPolicy);
+      // fof/sitemap only lists what fof/seo lets through. The closure keeps
+      // fof/sitemap's classes from loading while it is disabled.
+      ->whenExtensionEnabled('fof-sitemap', fn () => [
+          (new \FoF\Sitemap\Extend\Sitemap())
+            ->modifyResourceQuery(\FoF\Sitemap\Resources\Discussion::class, ConstrainDiscussions::class)
+            ->modifyResourceQuery(\FoF\Sitemap\Resources\Tag::class, ConstrainTags::class)
+            ->modifyResourceQuery(\FoF\Sitemap\Resources\User::class, ConstrainUsers::class),
+
+          (new Extend\Conditional())
+            ->whenExtensionEnabled('fof-pages', fn () => [
+                (new \FoF\Sitemap\Extend\Sitemap())
+                  ->modifyResourceQuery(\FoF\Sitemap\Resources\Page::class, ConstrainPages::class)
+                  ->modifyResourceQuery(\FoF\Sitemap\Resources\StaticUrls::class, ConstrainStaticUrls::class),
+            ]),
+
+          // Crawlers can only obey a noindex on a page they may fetch. The
+          // user entry drops fof/sitemap's `Disallow: /u/` while fof/seo
+          // noindexes profiles; the tag entry keeps fof/sitemap's tag
+          // Disallows and adds an Allow for each noindexed tag page. Both
+          // behave exactly like fof/sitemap's otherwise. fof/sitemap boots
+          // first (optional dependency), so the TagEntry it adds under
+          // flarum-tags exists when this runs.
+          (new \FoF\Sitemap\Extend\Robots())
+            ->replace(\FoF\Sitemap\Robots\Entries\UserEntry::class, Robots\UserEntry::class)
+            ->replace(\FoF\Sitemap\Robots\Entries\TagEntry::class, Robots\TagEntry::class),
       ]),
 ];

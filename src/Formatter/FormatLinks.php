@@ -26,12 +26,20 @@ class FormatLinks
      */
     protected array $doFollowList = [];
 
+    /**
+     * The formatter is built for every post rendered, so the normalised list is
+     * kept for as long as the stored value is unchanged.
+     *
+     * @var array{0: string, 1: array<int, string>}|null
+     */
+    private static ?array $normalized = null;
+
     public function __construct(
         protected readonly Application $app,
         protected readonly SettingsRepositoryInterface $settings,
     ) {
         $this->internalDomain = $this->urlToDomain($this->app->url());
-        $this->doFollowList = array_merge($this->getDoFollowList(), [$this->internalDomain]);
+        $this->doFollowList = array_filter(array_merge($this->getDoFollowList(), [$this->withoutWww($this->internalDomain)]));
     }
 
     /**
@@ -45,9 +53,14 @@ class FormatLinks
     public function __invoke(Renderer $renderer, mixed $context, string $xml, ?Request $request = null): string
     {
         return Utils::replaceAttributes($xml, 'URL', function (array $attributes): array {
-            $domain = $this->isRelativeToForum($attributes['url'])
+            // This runs on stored XML, which is not parsed again when it renders.
+            // A URL tag with no url (imported or legacy markup) is treated as a
+            // link to an unknown site rather than failing every page showing it.
+            $url = $attributes['url'] ?? '';
+
+            $domain = $this->isRelativeToForum($url)
                 ? $this->internalDomain
-                : $this->urlToDomain($attributes['url']);
+                : $this->urlToDomain($url);
 
             // Do-follow domains (the forum itself + the configured allow-list)
             // should pass ranking signals, so they get neither `nofollow` nor
@@ -69,7 +82,13 @@ class FormatLinks
      */
     private function addNofollow(string $domain): bool
     {
-        return !in_array($domain, $this->doFollowList);
+        foreach ($this->doFollowList as $followed) {
+            if ($domain === $followed || str_ends_with($domain, '.'.$followed)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -77,7 +96,7 @@ class FormatLinks
      */
     private function openInNewTab(string $domain): bool
     {
-        return $this->internalDomain != $domain;
+        return $this->withoutWww($this->internalDomain) !== $this->withoutWww($domain);
     }
 
     /**
@@ -87,7 +106,21 @@ class FormatLinks
      */
     public function getDoFollowList(): array
     {
-        return json_decode($this->settings->get('seo_dofollow_domains', ''), true) ?? [];
+        $raw = (string) $this->settings->get('seo_dofollow_domains', '');
+
+        if (self::$normalized === null || self::$normalized[0] !== $raw) {
+            $list = json_decode($raw, true);
+
+            // Entries saved before the settings page normalised them may carry a
+            // scheme, path, `www.`, capitals or a non-ASCII host.
+            $domains = is_array($list) && array_is_list($list)
+                ? array_map(fn ($entry) => is_string($entry) ? $this->normalizeDomain($entry) : '', $list)
+                : [];
+
+            self::$normalized = [$raw, array_values(array_filter($domains, fn (string $domain) => $domain !== ''))];
+        }
+
+        return self::$normalized[1];
     }
 
     /**
@@ -118,32 +151,46 @@ class FormatLinks
         return str_starts_with($url, '/');
     }
 
-    /**
-     * Get domain (and strip subdomains, if any).
-     */
     private function urlToDomain(string $url): string
     {
-        $parsed = parse_url($url);
+        $host = parse_url($url, PHP_URL_HOST);
 
-        if (!is_array($parsed) || !isset($parsed['host'])) {
-            return '';
-        }
-
-        $domain = $parsed['host'];
-
-        // Strip subdomains if Flarum is not installed in a subdomain
-        if (!empty($this->internalDomain) && $this->isSubdomain($domain) && $domain !== $this->internalDomain) {
-            $domain = implode('.', array_slice(explode('.', $domain), -2, 2, true));
-        }
-
-        return $domain;
+        return is_string($host) ? rtrim(strtolower($host), '.') : '';
     }
 
     /**
-     * Check if this domain is a subdomain.
+     * Reduce a do-follow entry to the form the settings page saves.
      */
-    private function isSubdomain(string $domain): bool
+    private function normalizeDomain(string $entry): string
     {
-        return substr_count($domain, '.') > 1;
+        $entry = trim($entry);
+
+        if ($entry === '') {
+            return '';
+        }
+
+        if (!preg_match('~^[a-z][a-z0-9+.-]*://~i', $entry)) {
+            $entry = 'http://'.ltrim($entry, '/');
+        }
+
+        $domain = $this->urlToDomain($entry);
+
+        if (preg_match('/[^\x00-\x7F]/', $domain) && function_exists('idn_to_ascii')) {
+            $domain = idn_to_ascii($domain, 0, INTL_IDNA_VARIANT_UTS46) ?: '';
+        }
+
+        return $this->withoutWww($domain);
+    }
+
+    /**
+     * Repeated, as the settings page does, but never down to a bare suffix such as `com`.
+     */
+    private function withoutWww(string $domain): string
+    {
+        while (str_starts_with($domain, 'www.') && str_contains(substr($domain, 4), '.')) {
+            $domain = substr($domain, 4);
+        }
+
+        return $domain;
     }
 }

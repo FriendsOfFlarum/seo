@@ -14,6 +14,7 @@ namespace FoF\Seo\Subscribers;
 use Flarum\Discussion\Discussion;
 use Flarum\Discussion\Event as DiscussionEvent;
 use Flarum\Post\CommentPost;
+use Flarum\Post\Post;
 use FoF\Seo\SeoMeta\Event\Created;
 use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\SeoProperties;
@@ -95,13 +96,15 @@ class DiscussionSubscriber
     /**
      * Populate the SeoMeta row from the discussion's current state.
      */
-    public function updateMeta(SeoMeta $meta, Discussion $discussion): void
+    public function updateMeta(SeoMeta $meta, Discussion $discussion, bool $openingPostDeleted = false): void
     {
         $meta->title = $discussion->title;
 
         $meta->created_at = $discussion->created_at;
 
-        $firstPost = $discussion->firstPost;
+        // Queried rather than read as a property, so the caller's model stays as it was.
+        /** @var Post|null $firstPost */
+        $firstPost = $openingPostDeleted || $discussion->first_post_id === null ? null : $discussion->firstPost()->first();
 
         // If a discussion has a first post, use edited_at time if intial post was more recent edited than the last post was posted
         if ($firstPost) {
@@ -111,7 +114,7 @@ class DiscussionSubscriber
         }
 
         // Set discussion description and image
-        if ($firstPost instanceof CommentPost) {
+        if ($firstPost instanceof CommentPost && $firstPost->hidden_at === null) {
             $content = $firstPost->formatContent();
 
             // Set page description
@@ -132,6 +135,14 @@ class DiscussionSubscriber
                     $meta->open_graph_image = $image;
                     $meta->open_graph_image_source = 'auto';
                 }
+            }
+        } else {
+            $meta->description = null;
+            $meta->estimated_reading_time = null;
+
+            if (!$meta->open_graph_image_source || $meta->open_graph_image_source === 'auto') {
+                $meta->open_graph_image = null;
+                $meta->open_graph_image_source = null;
             }
         }
     }

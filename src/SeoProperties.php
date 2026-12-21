@@ -184,6 +184,19 @@ class SeoProperties
     }
 
     /**
+     * Add directives, preserving existing restrictions. Noindex and nofollow
+     * take precedence over index and follow; use setMetaTag() to replace them.
+     *
+     * @param list<string> $directives
+     */
+    public function addRobotsDirectives(array $directives): self
+    {
+        $this->container->addRobotsDirectives($directives);
+
+        return $this;
+    }
+
+    /**
      * Adds or updates a JSON schema key.
      *
      * @param mixed $value
@@ -195,6 +208,23 @@ class SeoProperties
     public function setSchemaJson(string $key, mixed $value): self
     {
         $this->container->setSchemaJson($key, $value);
+
+        return $this;
+    }
+
+    /**
+     * Removes a top-level key from the page's main JSON-LD node. A missing key
+     * is a no-op. Breadcrumb and WebSite nodes, nested values and explicitly set
+     * meta tags are not affected, but the generated `article:published_time` /
+     * `article:modified_time` follow `datePublished` / `dateModified`. A later
+     * setSchemaJson() for the key sets it again.
+     *
+     * example:
+     * - key: "dateModified"
+     */
+    public function removeSchemaJson(string $key): self
+    {
+        $this->container->removeSchemaJson($key);
 
         return $this;
     }

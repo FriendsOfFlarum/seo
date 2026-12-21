@@ -21,9 +21,9 @@ use FoF\Seo\Event\PreparingPageMeta;
 use FoF\Seo\Page\PageManager;
 use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\SeoProperties;
+use FoF\Seo\SiteImages;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Contracts\Filesystem\Cloud;
 use Illuminate\Support\Arr;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -61,17 +61,20 @@ class PageListener
      */
     protected array $metaProperty = [];
 
-    protected Cloud $assets;
+    /**
+     * The app icon, when it is the social image only because the forum has none.
+     */
+    private ?string $appIconFallback = null;
 
     public function __construct(
         protected readonly SettingsRepositoryInterface $settings,
-        UrlGenerator $url,
+        protected readonly UrlGenerator $url,
         protected readonly PageManager $pageManager,
         protected readonly Dispatcher $events,
         protected readonly Container $container,
+        protected readonly SiteImages $siteImages,
     ) {
         $this->applicationUrl = $url->to('forum')->base();
-        $this->assets = $container->make('filesystem')->disk('flarum-assets');
     }
 
     /**
@@ -101,6 +104,10 @@ class PageListener
 
         // Initialize SEO Properties container
         $seoPropertiesExtender = new SeoProperties($this);
+
+        $serverRequest = $serverRequest
+            ->withAttribute('fofSeoDocument', $this->flarumDocument)
+            ->withAttribute('fofSeoOriginalRequest', $serverRequest);
 
         // Handle through drivers
         foreach ($this->extendersFor($routeName) as $extender) {
@@ -227,9 +234,10 @@ class PageListener
     {
         $applicationName = $this->settings->get('forum_title');
         $applicationDescription = $this->settings->get('forum_description');
-        $applicationFavicon = $this->settings->get('favicon_path');
-        $applicationLogo = $this->settings->get('logo_path');
-        $applicationSeoSocialMediaImage = $this->settings->get('seo_social_media_image_path');
+        $socialImage = $this->siteImages->socialImageUrl();
+        $appIcon = $this->siteImages->appIconUrl();
+        // Core stores an uploaded logo 90px tall by default, below Google's 112px minimum.
+        $logo = $appIcon ?? $this->siteImages->logoUrl();
         $twitterCardLargeSize = $this->settings->get('seo_twitter_card_size', 'large') === 'large';
 
         $this
@@ -239,31 +247,40 @@ class PageListener
             ->setMetaPropertyTag('og:type', 'website')
 
             // Robots, follow please! :)
-            ->setMetaTag('robots', 'index, follow')
+            ->addRobotsDirectives(['index', 'follow'])
 
             // Twitter card
             ->setMetaTag('twitter:card', $twitterCardLargeSize ? 'summary_large_image' : 'summary');
 
         // Add application information
-        $this->setSchemaJson('publisher', [
-            '@type'       => 'Organization',
-            'name'        => $applicationName,
-            'url'         => $this->applicationUrl,
-            'description' => $applicationDescription,
-            'logo'        => $applicationLogo ? $this->applicationUrl.'/assets/'.$applicationLogo : null,
-        ]);
+        $publisher = [
+            '@type' => 'Organization',
+            'name'  => $applicationName,
+            'url'   => $this->applicationUrl,
+        ];
 
-        // Set image
-        if ($applicationSeoSocialMediaImage !== null) {
-            $this->setImage($this->assets->url($applicationSeoSocialMediaImage));
+        // Leave out a missing description or logo rather than emit ""/null.
+        if ($applicationDescription !== null && $applicationDescription !== '') {
+            $publisher['description'] = $applicationDescription;
         }
-        // Fallback to the logo
-        elseif ($applicationLogo !== null) {
-            $this->setImage($this->assets->url($applicationLogo));
+
+        if ($logo !== null) {
+            $publisher['logo'] = $logo;
         }
-        // Fallback to the favicon
-        elseif ($applicationFavicon !== null) {
-            $this->setImage($this->assets->url($applicationFavicon));
+
+        $this->setSchemaJson('publisher', $publisher);
+
+        // Not the logo or favicon: by default core stores them smaller than social
+        // platforms accept (a 90px-tall logo, a 64px favicon), or as .ico/SVG.
+        if ($socialImage !== null) {
+            $this->setImage($socialImage);
+        } elseif ($appIcon !== null) {
+            // Only as the social image: structured data guidelines exclude icons
+            // from a page's `image`.
+            $this
+                ->setMetaPropertyTag('og:image', $appIcon)
+                ->setMetaTag('twitter:image', $appIcon);
+            $this->appIconFallback = $appIcon;
         }
     }
 
@@ -295,10 +312,28 @@ class PageListener
             $this->events->dispatch(new BuildingBreadcrumb($trail, $serverRequest));
         }
 
+        // A large card crops the square app icon to 2:1. Set before the event so
+        // listeners can choose another card, and taken back if one replaced the
+        // image without choosing a card.
+        $configuredCard = $this->flarumDocument->meta['twitter:card'] ?? null;
+        $iconCard = $this->appIconFallback !== null && ($this->flarumDocument->meta['twitter:image'] ?? null) === $this->appIconFallback;
+
+        if ($iconCard) {
+            $this->setMetaTag('twitter:card', 'summary');
+        }
+
         // Let extensions read and modify the prepared metadata before it is written.
         $this->events->dispatch(
             new PreparingPageMeta(new SeoProperties($this), $this->flarumDocument, $serverRequest)
         );
+
+        if ($iconCard
+            && $configuredCard !== null
+            && ($this->flarumDocument->meta['twitter:card'] ?? null) === 'summary'
+            && ($this->flarumDocument->meta['twitter:image'] ?? null) !== $this->appIconFallback
+        ) {
+            $this->setMetaTag('twitter:card', $configuredCard);
+        }
 
         // Open Graph article dates only belong on article-type pages; emit them
         // from the recorded schema.org dates when this page is an article.
@@ -369,7 +404,10 @@ class PageListener
             }, $graph),
         ];
 
-        return '<script type="application/ld+json">'.json_encode($document).'</script>';
+        // The same flags as core's @json, for JSON inside a script element.
+        $json = json_encode($document, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+
+        return '<script type="application/ld+json">'.$json.'</script>';
     }
 
     /**
@@ -386,7 +424,9 @@ class PageListener
             'url'             => $this->applicationUrl.'/',
             'potentialAction' => [
                 '@type'       => 'SearchAction',
-                'target'      => $this->applicationUrl.'/?q={search_term_string}',
+                // Core's OpenSearch route redirects to the discussion list, which
+                // is only at `/` when it is the homepage.
+                'target'      => $this->url->to('forum')->route('opensearch.search').'?q={search_term_string}',
                 'query-input' => 'required name=search_term_string',
             ],
         ];
@@ -409,6 +449,17 @@ class PageListener
     public function setSchemaJson(string $key, mixed $value): self
     {
         $this->schemaArray[$key] = $value;
+
+        return $this;
+    }
+
+    /**
+     * Remove a top-level key from the page's main schema node. A missing key
+     * is a no-op; breadcrumb and WebSite nodes are not affected.
+     */
+    public function removeSchemaJson(string $key): self
+    {
+        unset($this->schemaArray[$key]);
 
         return $this;
     }
@@ -437,7 +488,7 @@ class PageListener
     public function setUrl(string $path = '', bool $prependApplicationUrl = true): self
     {
         if ($prependApplicationUrl) {
-            $path = $this->applicationUrl.$path;
+            $path = $this->getApplicationPath($path);
         }
 
         $this->setMetaTag('twitter:url', $path);
@@ -453,7 +504,7 @@ class PageListener
     public function setCanonicalUrl(string $path, bool $prependApplicationUrl = true): self
     {
         if ($prependApplicationUrl) {
-            $path = $this->applicationUrl.$path;
+            $path = $this->getApplicationPath($path);
         }
 
         $this->canonicalUrl = $path;
@@ -461,9 +512,14 @@ class PageListener
         return $this;
     }
 
+    /**
+     * The forum's URL for a path. The forum root keeps its trailing slash: in a
+     * subdirectory install, `https://example.com/forum` is a 301 to
+     * `https://example.com/forum/`, and a canonical must not point at a redirect.
+     */
     public function getApplicationPath(string $path): string
     {
-        return $this->applicationUrl.$path;
+        return $this->applicationUrl.($path === '' ? '/' : $path);
     }
 
     /**
@@ -706,9 +762,34 @@ class PageListener
             $robotTags[] = 'nosnippet';
         }
 
-        $this->setMetaTag('robots', implode(', ', $robotTags));
+        $this->addRobotsDirectives($robotTags);
 
         return $this;
+    }
+
+    /**
+     * Merge directives without weakening an existing noindex or nofollow.
+     *
+     * @param list<string> $directives
+     */
+    public function addRobotsDirectives(array $directives): self
+    {
+        $existing = array_filter(array_map('trim', explode(',', $this->flarumDocument->meta['robots'] ?? '')));
+        $directives = array_fill_keys(array_merge($existing, $directives), true);
+
+        if (isset($directives['noindex'])) {
+            unset($directives['index']);
+        }
+
+        if (isset($directives['nofollow'])) {
+            unset($directives['follow']);
+        }
+
+        // Keep the established order, followed by any third-party directives.
+        $order = array_fill_keys(['index', 'noindex', 'follow', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet'], true);
+        $directives = array_intersect_key($order, $directives) + $directives;
+
+        return $this->setMetaTag('robots', implode(', ', array_keys($directives)));
     }
 
     /**

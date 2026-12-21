@@ -7,16 +7,13 @@ export default class HealthCheck extends Page {
     oninit(vnode: Mithril.Vnode<{}, this>): void;
     view(): JSX.Element;
     forumDescription(): JSX.Element;
-    forumKeywords(): JSX.Element;
     siteUsesSSL(): JSX.Element;
-    discussionPostSet(): JSX.Element;
     socialMediaImage(): JSX.Element;
+    /** fof/sitemap provides both the sitemap and robots.txt. */
     hasSitemap(): JSX.Element;
-    hasRobotsTxt(): JSX.Element;
-    tagsAvailable(): JSX.Element;
     registeredSearchEngines(): JSX.Element;
     reviewAgain(): JSX.Element;
-    getSettingUrl(setting?: string): string;
+    settingsUrl(): string;
     passed(passed: PassState): Mithril.Children;
     notPassedError(passed: PassState, reason: Mithril.Children, buttonText?: Mithril.Children, url?: string | (() => void)): Mithril.Children;
     saveSingleSetting(setting: string, value: unknown): void;

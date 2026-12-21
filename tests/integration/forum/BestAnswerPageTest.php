@@ -13,18 +13,29 @@ namespace FoF\Seo\Tests\integration\forum;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Extend;
+use Flarum\Frontend\Document;
+use Flarum\Group\Group;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
+use FoF\Seo\Extend\SEO;
+use FoF\Seo\Listeners\PageListener;
+use FoF\Seo\Page\PageDriverInterface;
+use FoF\Seo\SeoMeta\SeoMeta;
+use FoF\Seo\SeoProperties;
 use FoF\Seo\Tests\integration\ForumHtmlTestCase;
+use Illuminate\Database\Events\QueryExecuted;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Tests the optional fof/best-answer integration.
  *
- * When the "crawl all posts" setting (`seo_post_crawler`) is enabled and a
- * discussion lives in a Q&A tag, the DiscussionBestAnswerPage driver emits a
- * schema.org `QAPage` describing the question and its answers — instead of the
+ * When a discussion in a Q&A tag has an answer to mark up on the page (the
+ * accepted one, or a reply with `seo_post_crawler` on), the
+ * DiscussionBestAnswerPage driver emits a schema.org `QAPage` — instead of the
  * regular `DiscussionForumPosting`. This is what lets Google show the accepted
  * answer in search results, so the structure matters.
  */
@@ -146,6 +157,24 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         );
     }
 
+    /**
+     * `isPartOf` is a DiscussionForumPosting property; neither QAPage nor its
+     * Question gets one, even when the discussion has a primary tag.
+     */
+    #[Test]
+    public function qa_page_has_no_is_part_of(): void
+    {
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaDiscussion();
+
+        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+        $qaPage = $this->findSchemaEntry($html, 'QAPage');
+
+        $this->assertNotNull($qaPage);
+        $this->assertArrayNotHasKey('isPartOf', $qaPage);
+        $this->assertArrayNotHasKey('isPartOf', $qaPage['mainEntity'] ?? []);
+    }
+
     #[Test]
     public function qa_page_marks_accepted_and_suggested_answers(): void
     {
@@ -171,7 +200,74 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * A deleted answer author still yields a "[deleted]" Person (with a name,
+     * Question and Answer carry Google's `datePublished` in ISO 8601 (not a
+     * raw Carbon string), and no `dateCreated`, which the Q&A guide doesn't
+     * list. Nothing was edited, so there is no `dateModified` anywhere.
+     */
+    #[Test]
+    public function question_and_answers_use_iso_date_published(): void
+    {
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaDiscussion(['created_at' => Carbon::parse('2025-01-01 10:00:00')]);
+        // A stored SEO row whose creation time differs from the discussion's.
+        $this->prepareDatabase([
+            'seo_meta' => [
+                ['id' => 1, 'object_type' => 'discussions', 'object_id' => 1, 'auto_update_data' => 1, 'title' => 'How do I bake bread?', 'description' => null, 'created_at' => Carbon::parse('2025-03-01 00:00:00'), 'updated_at' => Carbon::parse('2025-03-01 00:00:00')],
+            ],
+        ]);
+        $this->database()->table('posts')->where('id', 2)->update(['created_at' => Carbon::parse('2025-01-01 11:00:00')]);
+        $this->database()->table('posts')->where('id', 3)->update(['created_at' => Carbon::parse('2025-01-01 12:00:00')]);
+
+        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+        $qaPage = $this->findSchemaEntry($html, 'QAPage');
+        $question = $qaPage['mainEntity'] ?? [];
+
+        $this->assertSame('2025-01-01T10:00:00+00:00', $question['datePublished'] ?? null);
+        $this->assertSame('2025-01-01T11:00:00+00:00', $question['acceptedAnswer']['datePublished'] ?? null);
+        $this->assertSame('2025-01-01T12:00:00+00:00', $question['suggestedAnswer'][0]['datePublished'] ?? null);
+
+        foreach ([$question, $question['acceptedAnswer'], $question['suggestedAnswer'][0]] as $node) {
+            $this->assertArrayNotHasKey('dateCreated', $node);
+            $this->assertArrayNotHasKey('dateModified', $node);
+        }
+
+        // The page's dates are the question's: not the stored SEO row's
+        // creation time, and its last activity is not a modification date.
+        $this->assertSame('2025-01-01T10:00:00+00:00', $qaPage['datePublished'] ?? null);
+        $this->assertSame('2025-01-01T10:00:00+00:00', $this->findMetaByProperty($html, 'article:published_time'));
+        $this->assertArrayNotHasKey('dateModified', $qaPage);
+        $this->assertNull($this->findMetaByProperty($html, 'article:modified_time'));
+    }
+
+    /**
+     * An edited answer carries its own edit time; an edited question carries
+     * the opening post's edit time, on the Question and on the page.
+     */
+    #[Test]
+    public function edited_answer_has_date_modified(): void
+    {
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaDiscussion(['created_at' => Carbon::parse('2025-01-01 10:00:00')]);
+        $this->database()->table('posts')->where('id', 1)->update(['created_at' => Carbon::parse('2025-01-01 10:00:00'), 'edited_at' => Carbon::parse('2025-01-04 09:00:00'), 'edited_user_id' => 1]);
+        $this->database()->table('posts')->where('id', 2)->update([
+            'created_at'     => Carbon::parse('2025-01-01 11:00:00'),
+            'edited_at'      => Carbon::parse('2025-01-02 08:15:00'),
+            'edited_user_id' => 1,
+        ]);
+
+        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+        $qaPage = $this->findSchemaEntry($html, 'QAPage');
+        $question = $qaPage['mainEntity'] ?? [];
+
+        $this->assertSame('2025-01-02T08:15:00+00:00', $question['acceptedAnswer']['dateModified'] ?? null);
+        $this->assertArrayNotHasKey('dateModified', $question['suggestedAnswer'][0] ?? []);
+        $this->assertSame('2025-01-04T09:00:00+00:00', $question['dateModified'] ?? null);
+        $this->assertSame('2025-01-04T09:00:00+00:00', $qaPage['dateModified'] ?? null);
+        $this->assertSame('2025-01-04T09:00:00+00:00', $this->findMetaByProperty($html, 'article:modified_time'));
+    }
+
+    /**
+     * An answer author who can't be found still yields a Person (with a name,
      * no url) rather than omitting `author` — `author.name` is required, and an
      * omitted author trips "Missing field 'author' (in suggestedAnswer)".
      */
@@ -210,7 +306,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
 
     /**
      * The question author (`mainEntity.author`) follows the same rule: a
-     * deleted starter still yields a "[deleted]" Person (name, no url).
+     * starter who can't be found still yields a Person (name, no url).
      */
     #[Test]
     public function question_by_deleted_user_still_has_a_named_author(): void
@@ -463,7 +559,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
 
         // Accepted answer present; the empty suggested answer is dropped.
         $this->assertArrayHasKey('text', $question['acceptedAnswer'] ?? []);
-        $this->assertSame([], $question['suggestedAnswer'] ?? ['x']);
+        $this->assertArrayNotHasKey('suggestedAnswer', $question);
     }
 
     /**
@@ -633,10 +729,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * Rendering an answer runs flarum/mentions' formatter, which looks up what
-     * each mention refers to unless the answer has its mentions loaded. Every
-     * answer here mentions the same user, so some of those lookups repeat a
-     * value; counted directly, as the harness would only warn about them.
+     * Counted directly: the harness would only warn about repeated queries.
      */
     #[Test]
     public function answers_with_mentions_do_not_look_them_up_per_answer(): void
@@ -660,29 +753,16 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->assertStringStartsWith('admin @admin Answer 2.', $suggested[0]['text'] ?? '', 'The mentions should be rendered.');
     }
 
-    /**
-     * Rendering answers is the costly part of the page, so as for comments on
-     * other discussions, `seo_post_crawler_limit` caps how many are rendered:
-     * the first answers by number, plus the accepted answer wherever it is.
-     */
     #[Test]
-    public function answers_are_capped_by_the_limit_but_the_accepted_answer_is_kept(): void
+    public function every_answer_on_the_page_is_marked_up_by_default_whatever_limit_was_saved(): void
     {
-        $this->setting('seo_post_crawler', '1');
         $this->setting('seo_post_crawler_limit', '2');
-
         $this->seedQnaWithAnswers(1, 'answers', 4, acceptedAnswer: 4);
 
         $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity'] ?? [];
 
-        $suggested = $question['suggestedAnswer'] ?? [];
-        $this->assertCount(2, $suggested);
-        $this->assertStringContainsString('Answer 1.', $suggested[0]['text'] ?? '');
-        $this->assertStringContainsString('Answer 2.', $suggested[1]['text'] ?? '');
+        $this->assertCount(3, $question['suggestedAnswer'] ?? []);
         $this->assertStringContainsString('Answer 4.', $question['acceptedAnswer']['text'] ?? '');
-
-        // The count still describes every answer.
-        $this->assertSame(4, $question['answerCount'] ?? null);
     }
 
     /**
@@ -706,17 +786,25 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     #[Test]
-    public function a_deleted_accepted_answer_is_not_emitted(): void
+    #[DataProvider('acceptedAnswerViewers')]
+    public function hidden_accepted_answer_is_not_emitted(?int $viewer): void
     {
+        $this->extension('flarum-likes');
         $this->setting('seo_post_crawler', '1');
 
         $this->seedQnaWithAnswers(1, 'answers', 2);
         $this->database()->table('posts')->where('id', 102)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
 
-        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity'] ?? [];
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers', $viewer), 'QAPage')['mainEntity'] ?? [];
 
+        $this->assertSame(['Answer 2.'], array_column($question['suggestedAnswer'] ?? [], 'text'));
         $this->assertArrayNotHasKey('acceptedAnswer', $question);
         $this->assertStringNotContainsString('Answer 1.', (string) json_encode($question));
+    }
+
+    public static function acceptedAnswerViewers(): array
+    {
+        return ['guest' => [null], 'admin' => [1]];
     }
 
     /**
@@ -819,15 +907,13 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     }
 
     /**
-     * Even with the post crawler OFF, a Q&A discussion that has an accepted
-     * best answer should emit a QAPage with that answer as `acceptedAnswer`.
-     * The best-answer post is already loaded, so this is cheap and gives Google
-     * the richest result for Q&A threads without enabling full post crawling.
+     * The accepted answer is marked up with the post crawler off too, on the
+     * pages that show it.
      */
     #[Test]
     public function qa_discussion_with_accepted_answer_emits_qapage_even_with_crawler_off(): void
     {
-        // seo_post_crawler defaults to off.
+        $this->setting('seo_post_crawler', '0');
         $this->seedQnaDiscussion(); // best_answer_post_id => 2
 
         $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
@@ -843,9 +929,8 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->assertSame('Answer', $accepted['@type'] ?? null);
         $this->assertStringContainsString('Use flour, water and yeast.', $accepted['text'] ?? '');
 
-        // With the crawler off we only surface the accepted answer, not the
-        // full thread of suggested answers (that is the crawler-on behaviour).
-        $this->assertSame([], $qaPage['mainEntity']['suggestedAnswer'] ?? null);
+        // Suggested answers need the crawler on.
+        $this->assertArrayNotHasKey('suggestedAnswer', $qaPage['mainEntity']);
     }
 
     /**
@@ -856,7 +941,7 @@ class BestAnswerPageTest extends ForumHtmlTestCase
     #[Test]
     public function qa_discussion_without_accepted_answer_falls_back_to_forum_posting_when_crawler_off(): void
     {
-        // Q&A discussion, crawler off, but no best answer set.
+        $this->setting('seo_post_crawler', '0');
         $this->seedQnaDiscussion(['best_answer_post_id' => null]);
 
         $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
@@ -869,6 +954,329 @@ class BestAnswerPageTest extends ForumHtmlTestCase
             $this->findSchemaEntry($html, 'DiscussionForumPosting'),
             'Without an accepted answer the discussion falls back to DiscussionForumPosting.'
         );
+    }
+
+    #[Test]
+    #[DataProvider('crawlerStates')]
+    public function accepted_answer_on_its_own_page_and_page_one_only(bool $crawler): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', $crawler ? '1' : '0');
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+        $this->prepareDatabase(['seo_meta' => [['object_type' => 'discussions', 'object_id' => 1, 'title' => 'Long', 'description' => 'Excerpt', 'open_graph_image' => 'https://example.com/a.png', 'created_at' => Carbon::now(), 'updated_at' => Carbon::now()]]]);
+
+        foreach (['', '?page=3', '?page=2'] as $suffix) {
+            $html = $this->fetchForumHtml('/d/1-long'.$suffix);
+            $question = $this->findSchemaEntry($html, 'QAPage')['mainEntity'] ?? null;
+            if ($suffix === '?page=2') {
+                $this->assertArrayNotHasKey('acceptedAnswer', $question ?? []);
+                if (!$crawler) {
+                    $this->assertNull($question);
+                    $this->assertNotNull($this->findSchemaEntry($html, 'DiscussionForumPosting'));
+                }
+            } else {
+                $this->assertSame('Answer 44.', $question['acceptedAnswer']['text'] ?? null);
+                $this->assertSame(45, $question['answerCount']);
+                $this->assertSame($suffix === '' ? 'Question?' : null, $question['text'] ?? null);
+                foreach (['description', 'image'] as $field) {
+                    $this->assertSame($suffix === '', isset($this->findSchemaEntry($html, 'QAPage')[$field]), $field);
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function a_hidden_accepted_answer_on_another_page_is_not_marked_up(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', '0');
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+        $this->database()->table('posts')->where('discussion_id', 1)->where('number', 45)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+
+        $html = $this->fetchForumHtml('/d/1-long', 1);
+        $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
+        $this->assertStringNotContainsString('Answer 44.', (string) json_encode($this->findSchemaEntry($html, 'DiscussionForumPosting')));
+    }
+
+    #[Test]
+    public function an_off_page_answer_the_api_could_not_render_is_not_rendered_again(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', '0');
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
+            foreach ($document->payload['apiDocument']->included as $resource) {
+                if ($resource->type === 'posts' && ($resource->attributes->number ?? null) === 45) {
+                    $resource->attributes->renderFailed = true;
+                }
+            }
+        }, 10));
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+
+        $html = $this->fetchForumHtml('/d/1-long');
+        $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
+        $this->assertNotNull($this->findSchemaEntry($html, 'DiscussionForumPosting'));
+    }
+
+    #[Test]
+    public function an_answer_without_a_number_links_to_the_discussion(): void
+    {
+        $this->seedQnaDiscussion();
+        $this->database()->table('posts')->where('id', 2)->update(['number' => null]);
+
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-how-do-i-bake-bread'), 'QAPage')['mainEntity'] ?? [];
+
+        $this->assertSame('http://localhost/d/1-how-do-i-bake-bread#post-2', $question['acceptedAnswer']['url'] ?? null);
+    }
+
+    #[Test]
+    public function answers_are_counted_in_full_when_the_question_is_hidden(): void
+    {
+        $this->seedQnaDiscussion(['comment_count' => 2]);
+        $this->database()->table('posts')->where('id', 1)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-how-do-i-bake-bread'), 'QAPage')['mainEntity'] ?? [];
+        $this->assertArrayHasKey('acceptedAnswer', $question);
+        $this->assertSame(2, $question['answerCount']);
+    }
+
+    #[Test]
+    public function post_link_previews_an_off_page_answer_only_with_the_opening_post(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaWithAnswers(1, 'long', 45, acceptedAnswer: 44);
+
+        $withOp = $this->findSchemaEntry($this->fetchForumHtml('/d/1-long/3'), 'QAPage')['mainEntity'];
+        $this->assertSame('Question?', $withOp['text'] ?? null);
+        $this->assertSame('Answer 44.', $withOp['acceptedAnswer']['text'] ?? null);
+
+        $withoutOp = $this->findSchemaEntry($this->fetchForumHtml('/d/1-long/30'), 'QAPage')['mainEntity'];
+        $this->assertArrayNotHasKey('text', $withoutOp);
+        $this->assertArrayNotHasKey('acceptedAnswer', $withoutOp);
+        $this->assertSame('Answer 20.', $withoutOp['suggestedAnswer'][0]['text'] ?? null);
+    }
+
+    /**
+     * When the discussion view is replaced, fof/seo renders the accepted answer
+     * itself, so its mentions must be looked up as the viewer: a guest must not
+     * learn who wrote a post in a discussion they can't see.
+     */
+    #[Test]
+    public function a_rendered_accepted_answer_looks_up_mentions_as_the_viewer(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->extend((new Extend\Frontend('forum'))->content(function (Document $document) {
+            $document->content = '<p>Custom discussion body.</p>';
+        }, 10));
+        $this->seedQnaWithAnswers(1, 'answers', 2, mentions: true, acceptedAnswer: 2);
+
+        // Answer 2 (post 103) mentions post 152 in discussion 51. Give that post
+        // a distinctive author, then hide its discussion from guests.
+        $this->database()->table('users')->insert(['id' => 999, 'username' => 'secretauthor', 'email' => 'secret@machine.local', 'is_email_confirmed' => true, 'password' => 'secret', 'joined_at' => Carbon::now()]);
+        $this->database()->table('posts')->where('id', 152)->update(['user_id' => 999]);
+        $this->database()->table('discussions')->where('id', 51)->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+
+        $accepted = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity']['acceptedAnswer']['text'] ?? '';
+        $this->assertStringContainsString('Answer 2.', $accepted);
+        $this->assertStringNotContainsString('secretauthor', $accepted);
+
+        // The admin can see the hidden discussion, so the mention names its author.
+        $adminAccepted = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers', 1), 'QAPage')['mainEntity']['acceptedAnswer']['text'] ?? '';
+        $this->assertStringContainsString('secretauthor', $adminAccepted);
+    }
+
+    #[Test]
+    public function qna_skips_gamification_counts_for_window_posts(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions', 'fof-gamification');
+        $this->setting('seo_post_crawler', '1');
+        $this->setting('fof-gamification.firstPostOnly', '0');
+        $this->prepareDatabase(['group_permission' => [['permission' => 'discussion.canSeeVotes', 'group_id' => Group::GUEST_ID]]]);
+        $this->seedQnaWithAnswers(1, 'answers', 3);
+
+        $upvoteQueries = [];
+        $this->app()->getContainer()->make('events')->listen(QueryExecuted::class, function (QueryExecuted $query) use (&$upvoteQueries) {
+            if (!str_contains($query->sql, 'upvotes_count')) {
+                return;
+            }
+
+            foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+                if (($frame['class'] ?? '') === PageListener::class && ($frame['function'] ?? '') === 'determine') {
+                    $upvoteQueries[] = $query->sql;
+                    break;
+                }
+            }
+        });
+
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-answers'), 'QAPage')['mainEntity'];
+        $this->assertSame(1, $question['acceptedAnswer']['upvoteCount']);
+        $this->assertSame([], $upvoteQueries);
+    }
+
+    #[Test]
+    public function page_without_answers_falls_back_to_forum_posting(): void
+    {
+        $this->extension('flarum-likes', 'flarum-mentions');
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaWithAnswers(1, 'long', 25);
+        $this->database()->table('posts')->where('number', '>', 20)->update(['content' => '<t></t>']);
+
+        $html = $this->fetchForumHtml('/d/1-long?page=2');
+        $posting = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertNotNull($posting);
+        $this->assertArrayNotHasKey('text', $posting);
+        $this->assertArrayNotHasKey('comment', $posting);
+        $this->assertSame(25, $posting['commentCount']);
+    }
+
+    #[Test]
+    public function unanswered_qa_discussion_falls_back_with_crawler_on(): void
+    {
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaDiscussion(['best_answer_post_id' => null, 'comment_count' => 1]);
+        $this->database()->table('posts')->where('number', '>', 1)->delete();
+
+        $this->assertForumPostingFallback();
+    }
+
+    #[Test]
+    public function contentless_replies_fall_back_without_extra_queries_or_renders(): void
+    {
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaDiscussion(['best_answer_post_id' => null]);
+        $this->database()->table('posts')->where('number', '>', 1)->update(['content' => '<t><p> </p></t>']);
+        $this->database()->table('tags')->where('id', self::QNA_TAG_ID)->update(['is_qna' => false]);
+
+        // Warm the formatter and metadata before comparing the same page twice.
+        $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+        $renders = [];
+        $this->app()->getContainer()->make(\Flarum\Formatter\Formatter::class)->addRenderingCallback(
+            function ($renderer, $context, $xml) use (&$renders) {
+                if ($context instanceof Post) {
+                    $renders[] = $context->id;
+                }
+
+                return $xml;
+            }
+        );
+        // Core deletes expired tokens on a random 2% of requests.
+        $loggedQueries = fn () => array_count_values(preg_grep(
+            '/^delete from \W?\w*(access|email|password|registration)_tokens\b/',
+            array_column($this->database()->getQueryLog(), 'query'),
+            PREG_GREP_INVERT
+        ));
+        $this->database()->enableQueryLog();
+        $this->database()->flushQueryLog();
+        $plainHtml = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+        $plainQueries = $loggedQueries();
+        $plainRenders = array_count_values($renders);
+
+        $this->database()->table('tags')->where('id', self::QNA_TAG_ID)->update(['is_qna' => true]);
+        $renders = [];
+        $this->database()->flushQueryLog();
+        $html = $this->assertForumPostingFallback();
+        $fallbackQueries = $loggedQueries();
+        $extraQueries = array_filter($fallbackQueries, fn (int $count, string $sql) => $count > ($plainQueries[$sql] ?? 0), ARRAY_FILTER_USE_BOTH);
+        $this->assertLessThanOrEqual(array_sum($plainQueries), array_sum($fallbackQueries), "Run more often than on the plain page:\n".implode("\n", array_keys($extraQueries)));
+        $this->assertSame($plainRenders, array_count_values($renders), 'Fallback must not format posts twice.');
+        $this->assertSame($this->findSchemaEntry($plainHtml, 'DiscussionForumPosting'), $this->findSchemaEntry($html, 'DiscussionForumPosting'));
+    }
+
+    /** @return array<string, array{bool, bool}> */
+    public static function unavailableAnswers(): array
+    {
+        return [
+            'hidden, crawler off'  => [false, false],
+            'hidden, crawler on'   => [false, true],
+            'deleted, crawler off' => [true, false],
+            'deleted, crawler on'  => [true, true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('unavailableAnswers')]
+    public function unavailable_accepted_answer_falls_back(bool $deleted, bool $crawler): void
+    {
+        $this->setting('seo_post_crawler', $crawler ? '1' : '0');
+        $this->seedQnaDiscussion();
+        $this->database()->table('posts')->where('id', 3)->delete();
+        $accepted = $this->database()->table('posts')->where('id', 2);
+        if ($deleted) {
+            $accepted->delete();
+        } else {
+            $accepted->update(['hidden_at' => Carbon::now(), 'hidden_user_id' => 1]);
+        }
+
+        $this->assertForumPostingFallback();
+    }
+
+    /**
+     * An accepted answer that renders to no text, image or video can't be an
+     * Answer (Google requires `text`), so it counts as no answer at all.
+     */
+    #[Test]
+    #[DataProvider('crawlerStates')]
+    public function contentless_accepted_answer_alone_falls_back(bool $crawler): void
+    {
+        $this->setting('seo_post_crawler', $crawler ? '1' : '0');
+        $this->seedQnaDiscussion();
+        $this->database()->table('posts')->where('id', 3)->delete();
+        $this->database()->table('posts')->where('id', 2)->update(['content' => '<t><p> </p></t>']);
+
+        $this->assertForumPostingFallback();
+    }
+
+    #[Test]
+    public function contentless_accepted_answer_is_dropped_but_suggested_answers_remain(): void
+    {
+        $this->setting('seo_post_crawler', '1');
+        $this->seedQnaDiscussion();
+        $this->database()->table('posts')->where('id', 2)->update(['content' => '<t><p> </p></t>']);
+
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-how-do-i-bake-bread'), 'QAPage')['mainEntity'] ?? [];
+
+        $this->assertArrayNotHasKey('acceptedAnswer', $question);
+        $this->assertSame(['Try a sourdough starter.'], array_column($question['suggestedAnswer'] ?? [], 'text'));
+    }
+
+    /**
+     * A third party may replace the `discussion` driver. When a Q&A discussion
+     * has no answer, that driver's output must stand: the fallback must not
+     * write core's DiscussionForumPosting over it.
+     */
+    #[Test]
+    #[DataProvider('crawlerStates')]
+    public function fallback_leaves_a_replaced_discussion_driver_in_charge(bool $crawler): void
+    {
+        $this->extend((new SEO())->addExtender('discussion', ReplacementDiscussionDriver::class));
+        $this->setting('seo_post_crawler', $crawler ? '1' : '0');
+        $this->seedQnaDiscussion(['best_answer_post_id' => null, 'comment_count' => 1]);
+        $this->database()->table('posts')->where('number', '>', 1)->delete();
+
+        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+
+        $this->assertNotNull($this->findSchemaEntry($html, 'Article'));
+        $this->assertNull($this->findSchemaEntry($html, 'DiscussionForumPosting'));
+        $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function crawlerStates(): array
+    {
+        return ['crawler off' => [false], 'crawler on' => [true]];
+    }
+
+    private function assertForumPostingFallback(): string
+    {
+        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+        $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
+        $posting = $this->findSchemaEntry($html, 'DiscussionForumPosting');
+        $this->assertNotNull($posting);
+        $this->assertSame('How do I bake bread?', $posting['headline']);
+        $this->assertSame('How do I bake bread?', $posting['text']);
+        $this->assertArrayNotHasKey('mainEntity', $posting);
+
+        return $html;
     }
 
     #[Test]
@@ -904,5 +1312,61 @@ class BestAnswerPageTest extends ForumHtmlTestCase
             $this->findSchemaEntry($html, 'DiscussionForumPosting'),
             'Non-Q&A discussions fall back to DiscussionForumPosting.'
         );
+    }
+
+    public static function robotsIndexingRules(): array
+    {
+        return [
+            'rule enabled'  => [true],
+            'rule disabled' => [false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('robotsIndexingRules')]
+    public function qa_noindex_preserves_item_robots_directives(bool $noindex): void
+    {
+        $this->setting('seo_post_crawler', '1');
+        $this->setting('seo_noindex_tags', $noindex ? '[1]' : '[]');
+        $this->seedQnaDiscussion();
+        $this->prepareDatabase([
+            SeoMeta::class => [[
+                'object_type'         => 'discussions',
+                'object_id'           => 1,
+                'created_at'          => Carbon::now(),
+                'robots_nofollow'     => true,
+                'robots_noarchive'    => true,
+                'robots_noimageindex' => true,
+                'robots_nosnippet'    => true,
+            ]],
+        ]);
+
+        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+        $this->assertNotNull($this->findSchemaEntry($html, 'QAPage'));
+        $this->assertSame(
+            ($noindex ? 'noindex' : 'index').', nofollow, noarchive, noimageindex, nosnippet',
+            $this->findMetaByName($html, 'robots')
+        );
+    }
+}
+
+/**
+ * Stands in for a third-party driver registered under the `discussion` name.
+ */
+class ReplacementDiscussionDriver implements PageDriverInterface
+{
+    public function extensionDependencies(): array
+    {
+        return [];
+    }
+
+    public function handleRoutes(): array
+    {
+        return ['discussion'];
+    }
+
+    public function handle(ServerRequestInterface $request, SeoProperties $properties): void
+    {
+        $properties->setSchemaJson('@type', 'Article');
     }
 }

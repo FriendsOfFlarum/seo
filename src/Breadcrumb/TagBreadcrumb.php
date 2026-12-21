@@ -11,6 +11,7 @@
 
 namespace FoF\Seo\Breadcrumb;
 
+use Flarum\Http\SlugManager;
 use Flarum\Http\UrlGenerator;
 use Flarum\Tags\Tag;
 use FoF\Seo\SeoProperties;
@@ -36,6 +37,7 @@ class TagBreadcrumb
 
     public function __construct(
         private readonly UrlGenerator $url,
+        private readonly SlugManager $slugs,
     ) {
     }
 
@@ -69,7 +71,16 @@ class TagBreadcrumb
             ->filter(fn (?int $id) => $id !== null && in_array($id, $attachedIds, true))
             ->all();
 
-        $leaves = $primary->reject(fn (Tag $tag) => in_array($tag->id, $parentIds, true));
+        // Order lineages as the forum lists tags (root position, then the
+        // leaf's own), not by the unordered discussion_tag rows, so the first
+        // trail is stable across databases.
+        $leaves = $primary
+            ->reject(fn (Tag $tag) => in_array($tag->id, $parentIds, true))
+            ->sortBy([
+                fn (Tag $a, Tag $b) => ($this->lineage($a)[0]->position ?? PHP_INT_MAX) <=> ($this->lineage($b)[0]->position ?? PHP_INT_MAX),
+                fn (Tag $a, Tag $b) => ($a->position ?? PHP_INT_MAX) <=> ($b->position ?? PHP_INT_MAX),
+                fn (Tag $a, Tag $b) => $a->id <=> $b->id,
+            ]);
 
         $lineages = [];
 
@@ -110,9 +121,13 @@ class TagBreadcrumb
      * extra trails. With no primary lineages the discussion gets a single
      * Home › title trail.
      *
+     * Returns the leaf of the first trail's lineage (the tag the discussion is
+     * filed under), or null when there is no primary lineage, so callers can
+     * reference it without building the lineages again.
+     *
      * @param Collection<int, Tag> $tags
      */
-    public function emitDiscussionTrails(SeoProperties $properties, Collection $tags, string $title): void
+    public function emitDiscussionTrails(SeoProperties $properties, Collection $tags, string $title): ?Crumb
     {
         $lineages = $this->primaryLineages($tags);
 
@@ -137,6 +152,8 @@ class TagBreadcrumb
 
             $properties->addBreadcrumb($trail);
         }
+
+        return $lineages === [] ? null : $lineages[0][array_key_last($lineages[0])];
     }
 
     /**
@@ -156,11 +173,17 @@ class TagBreadcrumb
         }
     }
 
+    public function parentOf(Tag $tag): ?Tag
+    {
+        return $tag->parent_id !== null ? $this->allTagsById()->get($tag->parent_id) : null;
+    }
+
     public function crumbFor(Tag $tag): Crumb
     {
         return new Crumb(
             $tag->name,
-            $this->url->to('forum')->route('tag', ['slug' => $tag->slug]),
+            // The configured slug driver's form, as the tag page uses (#204).
+            $this->url->to('forum')->route('tag', ['slug' => $this->slugs->forResource(Tag::class)->toSlug($tag)]),
             'CollectionPage',
         );
     }

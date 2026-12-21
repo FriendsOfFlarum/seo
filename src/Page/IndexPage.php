@@ -40,7 +40,6 @@ class IndexPage implements PageDriverInterface
         $routeName = $request->getAttribute('routeName');
 
         $properties->setDescription($this->settings->get('forum_description'));
-        $properties->setKeywords($this->settings->get('forum_keywords') ?? []);
 
         // The discussion list only lives at the root when it is the forum home;
         // otherwise it is at /all, and the root belongs to whichever page is home.

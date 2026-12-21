@@ -16,7 +16,7 @@ per-item overrides where you need them.
 - **Open Graph & Twitter cards** — `og:*` and `twitter:*` tags so links shared on
   social media render rich previews. The Twitter card size is configurable.
 - **Structured data (JSON-LD)** — `WebPage`, `DiscussionForumPosting` (with
-  `headline`, `text`, comment/like/view `interactionStatistic`s), `QAPage`,
+  `headline`, `text`, `isPartOf`, comment/like/view `interactionStatistic`s), `QAPage`,
   `CollectionPage` (with an `ItemList` of discussions), `ProfilePage`,
   breadcrumbs, an organization `publisher` block, a site `SearchAction`, and
   `inLanguage` on every page.
@@ -39,6 +39,7 @@ per-item overrides where you need them.
 - [Per-item SEO (the *Configure SEO* dialog)](meta-management.md)
 - [Do-follow link list](do-follow-links.md)
 - [Sitemap & robots.txt](sitemap-and-robots.md)
+- [Upgrading](upgrading.md)
 
 ### For extension developers
 

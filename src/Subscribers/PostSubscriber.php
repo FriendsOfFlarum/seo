@@ -16,7 +16,7 @@ use FoF\Seo\SeoMeta\SeoMeta;
 use Illuminate\Contracts\Events\Dispatcher;
 
 /**
- * Subscribe to post deleting, posted or revised.
+ * Keeps a discussion's stored meta in step with its posts.
  */
 class PostSubscriber
 {
@@ -33,6 +33,8 @@ class PostSubscriber
         $events->listen(PostEvent\Deleting::class, [$this, 'onModelEvent']);
         $events->listen(PostEvent\Posted::class, [$this, 'onModelEvent']);
         $events->listen(PostEvent\Revised::class, [$this, 'onModelEvent']);
+        $events->listen(PostEvent\Hidden::class, [$this, 'onModelEvent']);
+        $events->listen(PostEvent\Restored::class, [$this, 'onModelEvent']);
     }
 
     /**
@@ -40,17 +42,24 @@ class PostSubscriber
      */
     public function onModelEvent(object $event): void
     {
-        $meta = SeoMeta::findOneByModel($event->post->discussion);
+        $discussion = $event->post->discussion;
+
+        $meta = SeoMeta::findOneByModel($discussion);
 
         if (!$meta) {
-            $meta = SeoMeta::buildByModel($event->post->discussion);
+            $meta = SeoMeta::buildByModel($discussion);
         }
 
         if (!$meta->auto_update_data) {
             return;
         }
 
-        $this->discussionSubscriber->updateMeta($meta, $event->post->discussion);
+        $this->discussionSubscriber->updateMeta(
+            $meta,
+            $discussion,
+            // The event comes before the delete, so the post can still be loaded.
+            openingPostDeleted: $event instanceof PostEvent\Deleting && $event->post->id === $discussion->first_post_id
+        );
 
         $meta->save();
     }
