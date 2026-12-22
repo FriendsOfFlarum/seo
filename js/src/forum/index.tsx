@@ -2,10 +2,13 @@ import app from 'flarum/forum/app';
 import DiscussionControls from 'flarum/forum/utils/DiscussionControls';
 import Button from 'flarum/common/components/Button';
 import { extend } from 'flarum/common/extend';
+import extendComposerPostPreview from './previewLinkTargets';
 
 export { default as extend } from './extend';
 
 app.initializers.add('fof-seo', () => {
+  extendComposerPostPreview();
+
   extend(DiscussionControls, 'moderationControls', function (items, discussion) {
     if (!app.forum.attribute('canConfigureSeo')) return;
 
