@@ -138,7 +138,7 @@ if (class_exists(\FoF\Seo\Extend\SEO::class)) {
     $seo = (new \FoF\Seo\Extend\SEO())
         ->addExtender('blog_article', \Acme\Blog\Seo\BlogArticlePage::class);
 
-    // objectType() is available from FoF SEO 4.2.
+    // objectType() is available from FoF SEO 4.1.1.
     if (method_exists($seo, 'objectType')) {
         $seo->objectType('blog_articles', \Acme\Blog\Article::class);
     }
@@ -180,7 +180,7 @@ with fof/pages enabled. Meta is still kept up to date and shown on the forum for
 unregistered types; only the API refuses them, including a `seoMeta` relationship
 your own API resource exposes, which is then empty.
 
-`objectType()` is available from FoF SEO 4.2. If your extension also supports
+`objectType()` is available from FoF SEO 4.1.1. If your extension also supports
 older versions, call it only when `method_exists()` finds it, as in the example
 above.
 
