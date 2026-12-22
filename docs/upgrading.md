@@ -1,5 +1,13 @@
 # Upgrading
 
+## To 4.1.2
+
+### For developers: a discussion's `seoMeta` appears only when included
+
+API responses with discussions no longer carry the id of each one's SEO meta
+unless `seoMeta` is included. A single discussion (`GET /api/discussions/{id}`)
+still includes it by default; elsewhere, request it with `include=seoMeta`.
+
 ## To 4.1.1
 
 ### For developers: register your SEO meta object types
