@@ -1,0 +1,29 @@
+import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import app from 'flarum/forum/app';
+import ModalManagerState from 'flarum/common/states/ModalManagerState';
+import mq from 'mithril-query';
+import MetaSeoModal from '../../../src/common/Components/MetaSeoModal';
+import SeoMeta from '../../../src/common/Models/SeoMeta';
+import loadTranslations from '../loadTranslations';
+
+beforeAll(() => {
+  bootstrapForum();
+  loadTranslations();
+  app.boot();
+});
+
+function render(attributes: Record<string, unknown>) {
+  const meta = new SeoMeta({ type: 'seoMeta', id: '1', attributes: { autoUpdateData: false, ...attributes } } as any, app.store);
+
+  return mq(MetaSeoModal, { object: { seoMeta: () => meta }, state: new ModalManagerState(), animateShow: () => {}, animateHide: () => {} });
+}
+
+const placeholders = (out: any) => out.find('textarea').map((textarea: HTMLTextAreaElement) => textarea.placeholder);
+
+it('suggests the page description in the custom X and Open Graph descriptions alike', () => {
+  const description = 'A discussion about baking bread at home.';
+  const out = render({ description, twitterDescription: '', openGraphDescription: '' });
+
+  // Meta description, keywords, X description, Open Graph description.
+  expect(placeholders(out).slice(-2)).toEqual([description, description]);
+});

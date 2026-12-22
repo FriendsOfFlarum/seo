@@ -515,7 +515,7 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
                     <textarea
                       className="FormControl"
                       bidi={this.openGraphDescription}
-                      placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.og.description.placeholder'))}
+                      placeholder={this.description() ?? ''}
                       disabled={this.autoUpdateData()}
                     />
                   </div>
