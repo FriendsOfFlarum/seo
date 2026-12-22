@@ -77,6 +77,10 @@ map it in your `tsconfig.json`:
 > Also confirm the user has the `canConfigureSeo` permission, or the request will
 > be denied.
 
+> **Register your object type** on the backend (see
+> [Registering an object type](#registering-an-object-type)), or the dialog
+> can't load or save its SEO meta: the API only serves meta of registered types.
+
 ### Open the dialog by object type and ID
 
 `app.modal.show` accepts a lazy loader, so the modal can be `import()`-ed on
@@ -131,8 +135,15 @@ $events = (new Extend\Event())
 
 // Extend FoF SEO only when it is installed
 if (class_exists(\FoF\Seo\Extend\SEO::class)) {
-    $extend[] = (new \FoF\Seo\Extend\SEO())
+    $seo = (new \FoF\Seo\Extend\SEO())
         ->addExtender('blog_article', \Acme\Blog\Seo\BlogArticlePage::class);
+
+    // objectType() is available from FoF SEO 4.2.
+    if (method_exists($seo, 'objectType')) {
+        $seo->objectType('blog_articles', \Acme\Blog\Article::class);
+    }
+
+    $extend[] = $seo;
 
     $events->subscribe(\Acme\Blog\Subscribers\SeoBlogSubscriber::class);
 }
@@ -141,6 +152,37 @@ $extend[] = $events;
 
 return $extend;
 ```
+
+### Registering an object type
+
+The SEO meta API (`/api/seo_meta`, used by the *Configure SEO* dialog) serves
+meta only for object types registered with `objectType()`, and only for objects
+the user can see. Without it, the dialog can't load or save your objects' meta.
+
+- **Objects with a model:** pass the type as stored in `seo_meta.object_type`
+  (the `objectType` the dialog is opened with) and the model. The model needs
+  visibility scoping, so that `Model::whereVisibleTo($actor)` returns the rows the
+  user may see; meta of other rows, or of ids with no row, is not found.
+
+  ```php
+  ->objectType('blog_articles', \Acme\Blog\Article::class)
+  ```
+
+- **Pages with no row of their own** (stored with object id `-1`, as
+  `SeoMeta::findOrCreateBySlug()` does): pass only the type.
+
+  ```php
+  ->objectType('blog_overview')
+  ```
+
+FoF SEO registers `discussions` itself, plus `tags` with flarum/tags and `pages`
+with fof/pages enabled. Meta is still kept up to date and shown on the forum for
+unregistered types; only the API refuses them, including a `seoMeta` relationship
+your own API resource exposes, which is then empty.
+
+`objectType()` is available from FoF SEO 4.2. If your extension also supports
+older versions, call it only when `method_exists()` finds it, as in the example
+above.
 
 ### A custom subscriber
 

@@ -1,5 +1,25 @@
 # Upgrading
 
+## To 4.2
+
+### For developers: register your SEO meta object types
+
+The SEO meta API (`/api/seo_meta`, behind the *Configure SEO* dialog) now serves
+meta only for object types registered with FoF SEO, and only for objects the
+user can see. Discussions, tags and fof/pages pages are registered already. If
+your extension opens the dialog for its own objects, register their type, or the
+dialog can't load or save their meta:
+
+```php
+(new \FoF\Seo\Extend\SEO())
+    ->objectType('blog_articles', \Acme\Blog\Article::class)
+```
+
+A `seoMeta` relationship on your own API resource is empty for an unregistered
+type too. If your extension supports FoF SEO before 4.2 as well, guard the call
+with `method_exists()`. See
+[Registering an object type](developers/seometa-objects.md#registering-an-object-type).
+
 ## To 4.0
 
 ### For forum admins: fof/sitemap and robots.txt

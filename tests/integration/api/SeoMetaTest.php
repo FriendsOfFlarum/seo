@@ -84,9 +84,11 @@ class SeoMetaTest extends TestCase
             ],
             Discussion::class => [
                 ['id' => 1, 'title' => 'Test discussion', 'user_id' => 1, 'created_at' => Carbon::now(), 'comment_count' => 1],
+                ['id' => 2, 'title' => 'Discussion without SEO meta', 'user_id' => 1, 'created_at' => Carbon::now(), 'comment_count' => 1],
             ],
             Post::class => [
                 ['id' => 1, 'discussion_id' => 1, 'user_id' => 1, 'type' => 'comment', 'content' => '<p>body</p>', 'created_at' => Carbon::now()],
+                ['id' => 2, 'discussion_id' => 2, 'user_id' => 1, 'type' => 'comment', 'content' => '<p>body</p>', 'created_at' => Carbon::now()],
             ],
             'seo_meta' => [
                 [
@@ -183,14 +185,14 @@ class SeoMetaTest extends TestCase
     #[DataProvider('seoMetaAccessProvider')]
     public function showing_seo_meta_by_object_type_auto_creates_row_when_permitted(?int $authenticatedAs, bool $allowed): void
     {
-        $response = $this->send($this->buildRequest('GET', '/api/seo_meta/discussions-999', $authenticatedAs));
+        $response = $this->send($this->buildRequest('GET', '/api/seo_meta/discussions-2', $authenticatedAs));
 
         if ($allowed) {
             $this->assertSame(200, $response->getStatusCode());
 
             $this->assertNotNull(SeoMeta::where([
                 'object_type' => 'discussions',
-                'object_id'   => 999,
+                'object_id'   => 2,
             ])->first());
         } else {
             $this->assertContains($response->getStatusCode(), [401, 403]);
@@ -198,7 +200,7 @@ class SeoMetaTest extends TestCase
             // The auto-create side effect must not fire for unauthorised actors.
             $this->assertNull(SeoMeta::where([
                 'object_type' => 'discussions',
-                'object_id'   => 999,
+                'object_id'   => 2,
             ])->first());
         }
     }

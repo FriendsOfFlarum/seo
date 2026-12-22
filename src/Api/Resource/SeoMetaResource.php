@@ -19,6 +19,7 @@ use Flarum\Api\Sort\SortColumn;
 use Flarum\Foundation\ValidationException;
 use FoF\Seo\SeoMeta\Commands\UpdateSeoMeta;
 use FoF\Seo\SeoMeta\SeoMeta;
+use FoF\Seo\SeoMeta\SeoMetaObjects;
 use Illuminate\Contracts\Bus\Dispatcher as BusDispatcher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
@@ -31,6 +32,7 @@ class SeoMetaResource extends Resource\AbstractDatabaseResource
 {
     public function __construct(
         protected readonly BusDispatcher $bus,
+        protected readonly SeoMetaObjects $objects,
     ) {
         // Note: the events dispatcher ($this->events) is provided by the parent
         // resource's boot() lifecycle, so it must not be injected here.
@@ -48,9 +50,7 @@ class SeoMetaResource extends Resource\AbstractDatabaseResource
 
     public function scope(Builder $query, OriginalContext $context): void
     {
-        // Access is gated entirely through the `fof-seo.canConfigure` permission
-        // (see the endpoints below and the find() override), so no per-row
-        // visibility scoping is required here.
+        $this->objects->scopeVisibleTo($query, $context->getActor());
     }
 
     /**
@@ -58,20 +58,24 @@ class SeoMetaResource extends Resource\AbstractDatabaseResource
      *
      * In addition to a numeric primary key, the frontend looks SEO meta up by an
      * `{object_type}-{id}` pair (e.g. `discussions-123`), auto-creating the row
-     * if it doesn't exist yet. The permission is asserted here because find()
-     * runs before the endpoint's own authorization, and the lookup has a
-     * create-on-read side effect we must not expose to unauthorised actors.
+     * for an object of a registered type the actor can see. The permission and
+     * visibility are checked here because find() runs before the endpoint's
+     * own authorization, and the lookup has a create-on-read side effect.
      */
     public function find(string $id, OriginalContext $context): ?object
     {
         $context->getActor()->assertCan('fof-seo.canConfigure');
 
-        if (!is_numeric($id) && ($pos = strrpos($id, '-')) !== false) {
-            $objectType = substr($id, 0, $pos);
-            $objectId = substr($id, $pos + 1);
-
-            if (!is_numeric($objectId)) {
+        if (!is_numeric($id) && str_contains($id, '-')) {
+            // The id may be negative: a page with no row of its own is -1.
+            if (!preg_match('/^(.+?)-(-?\d+)$/', $id, $matches)) {
                 throw new ValidationException(['message' => 'Invalid slug/id combination']);
+            }
+
+            [, $objectType, $objectId] = $matches;
+
+            if (!$this->objects->isVisibleTo($context->getActor(), $objectType, (int) $objectId)) {
+                return null;
             }
 
             $seoMeta = SeoMeta::findByObjectTypeOrCreate($objectType, (int) $objectId);
