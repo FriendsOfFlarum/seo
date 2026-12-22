@@ -1,6 +1,6 @@
 # Upgrading
 
-## To 4.2
+## To 4.1.1
 
 ### For developers: register your SEO meta object types
 
@@ -16,7 +16,7 @@ dialog can't load or save their meta:
 ```
 
 A `seoMeta` relationship on your own API resource is empty for an unregistered
-type too. If your extension supports FoF SEO before 4.2 as well, guard the call
+type too. If your extension supports FoF SEO before 4.1.1 as well, guard the call
 with `method_exists()`. See
 [Registering an object type](developers/seometa-objects.md#registering-an-object-type).
 
