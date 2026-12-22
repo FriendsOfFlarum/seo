@@ -14,10 +14,10 @@ namespace FoF\Seo;
 use Flarum\Api\Endpoint;
 use Flarum\Api\Resource\DiscussionResource;
 use Flarum\Api\Resource\ForumResource;
-use Flarum\Api\Schema;
 use Flarum\Database\AbstractModel;
 use Flarum\Discussion\Discussion as FlarumDiscussion;
 use Flarum\Extend;
+use FoF\Seo\Api\AttachDiscussionResourceFields;
 use FoF\Seo\Api\AttachForumResourceFields;
 use FoF\Seo\Extend\SEO;
 use FoF\Seo\Formatter\FormatLinks;
@@ -85,11 +85,7 @@ return [
     // Expose the discussion's SEO meta as an includable relationship, included
     // by default on the single-discussion endpoint (as in 1.x).
     (new Extend\ApiResource(DiscussionResource::class))
-      ->fields(fn () => [
-          Schema\Relationship\ToOne::make('seoMeta')
-            ->type('seoMeta')
-            ->includable(),
-      ])
+      ->fields(AttachDiscussionResourceFields::class)
       ->endpoint(Endpoint\Show::class, fn (Endpoint\Show $endpoint) => $endpoint->addDefaultInclude(['seoMeta'])),
 
     // Expose the forum-level SEO admin attributes.

@@ -120,7 +120,7 @@ class DiscussionContextTest extends ForumHtmlTestCase
         }
         $this->prepareDatabase($data);
         // Attribute statements by their live call stack, rather than SQL shape:
-        // the API's seoMeta linkage queries are outside these page-driver pins.
+        // the API's own seoMeta query is outside these page-driver pins.
         $queries = [];
         $this->app()->getContainer()->make('events')->listen(QueryExecuted::class, function (QueryExecuted $event) use (&$queries) {
             foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
