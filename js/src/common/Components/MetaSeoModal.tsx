@@ -9,6 +9,7 @@ import Stream from 'flarum/common/utils/Stream';
 import Alert from 'flarum/common/components/Alert';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import Icon from 'flarum/common/components/Icon';
+import ItemList from 'flarum/common/utils/ItemList';
 import classList from 'flarum/common/utils/classList';
 import extractText from 'flarum/common/utils/extractText';
 import type Mithril from 'mithril';
@@ -173,358 +174,7 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
     return (
       <div>
         <div className="Modal-body" onkeyup={() => this.updateHasChanges()}>
-          <Form>
-            <div className="SeoItemContainer">
-              <div className="SeoItemInfo">
-                <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.auto_update.label')}</div>
-                <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.auto_update.help')}</div>
-              </div>
-              <div className="SeoItemContent">
-                <div className="ManagedContainer">
-                  <Switch
-                    state={this.autoUpdateData()}
-                    onchange={(value: boolean) => {
-                      this.autoUpdateData(value);
-                      this.updateHasChanges();
-                    }}
-                  >
-                    {app.translator.trans('fof-seo.forum.meta_seo.auto_update.switch')}
-                  </Switch>
-                </div>
-              </div>
-            </div>
-            <div className="SeoItemContainer">
-              <div className="SeoItemInfo">
-                <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.meta_title.label')}</div>
-                <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.meta_title.help')}</div>
-              </div>
-              <div className="SeoItemContent">
-                <div className="ManagedContainer">
-                  <input
-                    className="FormControl"
-                    bidi={this.metaTitle}
-                    placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.meta_title.placeholder'))}
-                    disabled={this.autoUpdateData()}
-                  />
-                  {this.autoUpdateData() && (
-                    <div className="ManagedText">
-                      <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            <div className="SeoItemContainer">
-              <div className="SeoItemInfo">
-                <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.meta_description.label')}</div>
-                <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.meta_description.help')}</div>
-              </div>
-              <div className="SeoItemContent">
-                <div className="ManagedContainer">
-                  <textarea
-                    className="FormControl"
-                    bidi={this.description}
-                    placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.keywords.placeholder'))}
-                    disabled={this.autoUpdateData()}
-                  />
-                  {this.autoUpdateData() && (
-                    <div className="ManagedText">
-                      <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            <div className="SeoItemContainer">
-              <div className="SeoItemInfo">
-                <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.keywords.label')}</div>
-                <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.keywords.help')}</div>
-              </div>
-              <div className="SeoItemContent">
-                <textarea
-                  className="FormControl"
-                  bidi={this.keywords}
-                  placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.keywords.placeholder'))}
-                />
-                <div className={classList('SeoItemContent-helpertext', countKeywords(this.keywords() ?? '') == false && 'invalid')}>
-                  <b>{app.translator.trans('fof-seo.forum.meta_seo.keywords.comma_note')}</b>{' '}
-                  {app.translator.trans('fof-seo.forum.meta_seo.keywords.example')}
-                </div>
-              </div>
-            </div>
-            <div className="SeoItemContainer">
-              <div className="SeoItemInfo">
-                <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.image.label')}</div>
-                <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.image.help')}</div>
-              </div>
-              <div className="SeoItemContent">
-                <div className="ManagedContainer">
-                  <input
-                    className="FormControl"
-                    bidi={this.openGraphImage}
-                    placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.image.placeholder'))}
-                    disabled={this.autoUpdateData() && this.openGraphImageSource() === 'auto'}
-                  />
-                  {this.autoUpdateData() && this.openGraphImageSource() !== 'custom' && (
-                    <div className="ManagedText">
-                      <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
-                    </div>
-                  )}
-                  {!this.autoUpdateData() &&
-                    this.returnFoFUploadButton((fileUrl: string) => {
-                      this.openGraphImage(fileUrl);
-                      this.openGraphImageSource('fof-upload');
-                    })}
-                  {this.openGraphImageSource() !== 'auto' && this.openGraphImageSource() !== 'custom' && (
-                    <div className="SeoItemContent-helpertext">
-                      {app.translator.trans('fof-seo.forum.meta_seo.image.managed_by', {
-                        source: this.openGraphImageSource(),
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            <div className="SeoItemContainer">
-              <div className="SeoItemInfo">
-                <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.robots.label')}</div>
-                <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.robots.help')}</div>
-              </div>
-              <div className="SeoItemContent">
-                <div className={classList('SeoTags-dropdown-container', this.seoTagsOpened && 'SeoTags-dropdown-open')}>
-                  <div className="SeoTags" onclick={() => (this.seoTagsOpened = !this.seoTagsOpened)}>
-                    {this.returnTag(
-                      !this.robotsNoindex(),
-                      app.translator.trans('fof-seo.forum.meta_seo.robots.tags.indexing_allowed'),
-                      app.translator.trans('fof-seo.forum.meta_seo.robots.tags.indexing_not_allowed')
-                    )}
-                    {this.returnTag(
-                      !this.robotsNofollow(),
-                      app.translator.trans('fof-seo.forum.meta_seo.robots.tags.follow_allowed'),
-                      app.translator.trans('fof-seo.forum.meta_seo.robots.tags.follow_not_allowed')
-                    )}
-                    {this.robotsNoarchive() &&
-                      this.returnTag(false, '', app.translator.trans('fof-seo.forum.meta_seo.robots.tags.archive_not_allowed'))}
-                    {this.robotsNoimageindex() &&
-                      this.returnTag(false, '', app.translator.trans('fof-seo.forum.meta_seo.robots.tags.imageindex_not_allowed'))}
-                    {this.robotsNosnippet() &&
-                      this.returnTag(false, '', app.translator.trans('fof-seo.forum.meta_seo.robots.tags.snippet_not_allowed'))}
-                  </div>
-                  <div className="SeoTags-dropdown">
-                    <Switch
-                      state={!this.robotsNoindex()}
-                      onchange={(value: boolean) => {
-                        this.robotsNoindex(!value);
-                        this.updateHasChanges();
-                      }}
-                    >
-                      {app.translator.trans('fof-seo.forum.meta_seo.robots.switch.indexing')}
-                    </Switch>
-                    <Switch
-                      state={!this.robotsNofollow()}
-                      onchange={(value: boolean) => {
-                        this.robotsNofollow(!value);
-                        this.updateHasChanges();
-                      }}
-                    >
-                      {app.translator.trans('fof-seo.forum.meta_seo.robots.switch.follow')}
-                    </Switch>
-                    <Switch
-                      state={this.robotsNoarchive()}
-                      onchange={(value: boolean) => {
-                        this.robotsNoarchive(value);
-                        this.updateHasChanges();
-                      }}
-                    >
-                      {app.translator.trans('fof-seo.forum.meta_seo.robots.switch.noarchive')}
-                    </Switch>
-                    <Switch
-                      state={this.robotsNoimageindex()}
-                      onchange={(value: boolean) => {
-                        this.robotsNoimageindex(value);
-                        this.updateHasChanges();
-                      }}
-                    >
-                      {app.translator.trans('fof-seo.forum.meta_seo.robots.switch.noimageindex')}
-                    </Switch>
-                    <Switch
-                      state={this.robotsNosnippet()}
-                      onchange={(value: boolean) => {
-                        this.robotsNosnippet(value);
-                        this.updateHasChanges();
-                      }}
-                    >
-                      {app.translator.trans('fof-seo.forum.meta_seo.robots.switch.nosnippet')}
-                    </Switch>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="SeoItemContainer">
-              <div className="SeoItemInfo">
-                <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.reading_time.label')}</div>
-                <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.reading_time.help')}</div>
-              </div>
-              <div className="SeoItemContent">
-                <div className="ManagedContainer">
-                  <input
-                    className="FormControl"
-                    bidi={this.estimatedReadingTime}
-                    placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.reading_time.placeholder'))}
-                    type="number"
-                    disabled={this.autoUpdateData()}
-                  />
-                  {this.autoUpdateData() && (
-                    <div className="ManagedText">
-                      <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            <div className="SeoItemContainer">
-              <div className="SeoItemInfo">
-                <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.twitter.label')}</div>
-              </div>
-              <div className="SeoItemContent">
-                <div className="ManagedContainer">
-                  <Switch
-                    state={!this.enableCustomTwitter}
-                    onchange={(value: boolean) => (this.enableCustomTwitter = !value)}
-                    disabled={this.autoUpdateData()}
-                  >
-                    {app.translator.trans('fof-seo.forum.meta_seo.twitter.auto_switch')}
-                  </Switch>
-                  {this.autoUpdateData() && (
-                    <div className="ManagedText">
-                      <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            {this.enableCustomTwitter && (
-              <div className="SeoItemContainer">
-                <div className="SeoItemInfo">
-                  <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.twitter.title')}</div>
-                </div>
-                <div className="SeoItemContent">
-                  <div className="ManagedContainer">
-                    <input className="FormControl" bidi={this.twitterTitle} placeholder={this.metaTitle() ?? ''} disabled={this.autoUpdateData()} />
-                  </div>
-                </div>
-              </div>
-            )}
-            {this.enableCustomTwitter && (
-              <div className="SeoItemContainer">
-                <div className="SeoItemInfo">
-                  <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.twitter.description')}</div>
-                </div>
-                <div className="SeoItemContent">
-                  <div className="ManagedContainer">
-                    <textarea
-                      className="FormControl"
-                      bidi={this.twitterDescription}
-                      placeholder={this.description() ?? ''}
-                      disabled={this.autoUpdateData()}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-            {this.enableCustomTwitter && (
-              <div className="SeoItemContainer">
-                <div className="SeoItemInfo">
-                  <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.twitter.image.label')}</div>
-                  <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.twitter.image.help')}</div>
-                </div>
-                <div className="SeoItemContent">
-                  <div className="ManagedContainer">
-                    <input
-                      className="FormControl"
-                      bidi={this.twitterImage}
-                      placeholder={this.openGraphImage() ?? extractText(app.translator.trans('fof-seo.forum.meta_seo.image.placeholder'))}
-                      disabled={this.autoUpdateData() && this.twitterImage() === 'auto'}
-                    />
-                    {this.returnFoFUploadButton((fileUrl: string) => {
-                      this.twitterImage(fileUrl);
-                      this.twitterImageSource('fof-upload');
-                    })}
-                    {this.twitterImageSource() !== 'auto' && this.twitterImageSource() !== 'custom' && (
-                      <div className="SeoItemContent-helpertext">
-                        {app.translator.trans('fof-seo.forum.meta_seo.image.managed_by', {
-                          source: this.twitterImageSource(),
-                        })}
-                        -{' '}
-                        <a
-                          href="#"
-                          onclick={(e: Event) => {
-                            e.preventDefault();
-
-                            this.twitterImage(null);
-                            this.twitterImageSource('auto');
-                            this.updateHasChanges();
-                          }}
-                        >
-                          {app.translator.trans('fof-seo.forum.meta_seo.twitter.image.reset')}
-                        </a>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-            <div className="SeoItemContainer">
-              <div className="SeoItemInfo">
-                <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.og.label')}</div>
-              </div>
-              <div className="SeoItemContent">
-                <div className="ManagedContainer">
-                  <Switch
-                    state={!this.enableCustomOpenGraph}
-                    onchange={(value: boolean) => (this.enableCustomOpenGraph = !value)}
-                    disabled={this.autoUpdateData()}
-                  >
-                    {app.translator.trans('fof-seo.forum.meta_seo.og.auto_switch')}
-                  </Switch>
-                  {this.autoUpdateData() && (
-                    <div className="ManagedText">
-                      <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            {this.enableCustomOpenGraph && (
-              <div className="SeoItemContainer">
-                <div className="SeoItemInfo">
-                  <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.og.title')}</div>
-                </div>
-                <div className="SeoItemContent">
-                  <div className="ManagedContainer">
-                    <input className="FormControl" bidi={this.openGraphTitle} placeholder={this.metaTitle() ?? ''} disabled={this.autoUpdateData()} />
-                  </div>
-                </div>
-              </div>
-            )}
-            {this.enableCustomOpenGraph && (
-              <div className="SeoItemContainer">
-                <div className="SeoItemInfo">
-                  <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.og.description.label')}</div>
-                </div>
-                <div className="SeoItemContent">
-                  <div className="ManagedContainer">
-                    <textarea
-                      className="FormControl"
-                      bidi={this.openGraphDescription}
-                      placeholder={this.description() ?? ''}
-                      disabled={this.autoUpdateData()}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-          </Form>
+          <Form>{this.fields().toArray()}</Form>
         </div>
         <div style="padding: 25px 30px; text-align: center;">
           {this.closeInfoText && (
@@ -533,6 +183,442 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
             </div>
           )}
           {this.closeDialogButton()}
+        </div>
+      </div>
+    );
+  }
+
+  fields(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add('autoUpdate', this.autoUpdateField(), 100);
+    items.add('metaTitle', this.metaTitleField(), 95);
+    items.add('metaDescription', this.metaDescriptionField(), 90);
+    items.add('keywords', this.keywordsField(), 85);
+    items.add('image', this.imageField(), 80);
+    items.add('robots', this.robotsField(), 75);
+    items.add('readingTime', this.readingTimeField(), 70);
+    items.add('twitter', this.twitterField(), 65);
+
+    if (this.enableCustomTwitter) {
+      items.add('twitterTitle', this.twitterTitleField(), 60);
+      items.add('twitterDescription', this.twitterDescriptionField(), 55);
+      items.add('twitterImage', this.twitterImageField(), 50);
+    }
+
+    items.add('openGraph', this.openGraphField(), 45);
+
+    if (this.enableCustomOpenGraph) {
+      items.add('openGraphTitle', this.openGraphTitleField(), 40);
+      items.add('openGraphDescription', this.openGraphDescriptionField(), 35);
+    }
+
+    return items;
+  }
+
+  autoUpdateField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.auto_update.label')}</div>
+          <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.auto_update.help')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <Switch
+              state={this.autoUpdateData()}
+              onchange={(value: boolean) => {
+                this.autoUpdateData(value);
+                this.updateHasChanges();
+              }}
+            >
+              {app.translator.trans('fof-seo.forum.meta_seo.auto_update.switch')}
+            </Switch>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  metaTitleField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.meta_title.label')}</div>
+          <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.meta_title.help')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <input
+              className="FormControl"
+              bidi={this.metaTitle}
+              placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.meta_title.placeholder'))}
+              disabled={this.autoUpdateData()}
+            />
+            {this.autoUpdateData() && (
+              <div className="ManagedText">
+                <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  metaDescriptionField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.meta_description.label')}</div>
+          <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.meta_description.help')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <textarea
+              className="FormControl"
+              bidi={this.description}
+              placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.keywords.placeholder'))}
+              disabled={this.autoUpdateData()}
+            />
+            {this.autoUpdateData() && (
+              <div className="ManagedText">
+                <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  keywordsField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.keywords.label')}</div>
+          <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.keywords.help')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <textarea
+            className="FormControl"
+            bidi={this.keywords}
+            placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.keywords.placeholder'))}
+          />
+          <div className={classList('SeoItemContent-helpertext', countKeywords(this.keywords() ?? '') == false && 'invalid')}>
+            <b>{app.translator.trans('fof-seo.forum.meta_seo.keywords.comma_note')}</b>{' '}
+            {app.translator.trans('fof-seo.forum.meta_seo.keywords.example')}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  imageField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.image.label')}</div>
+          <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.image.help')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <input
+              className="FormControl"
+              bidi={this.openGraphImage}
+              placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.image.placeholder'))}
+              disabled={this.autoUpdateData() && this.openGraphImageSource() === 'auto'}
+            />
+            {this.autoUpdateData() && this.openGraphImageSource() !== 'custom' && (
+              <div className="ManagedText">
+                <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
+              </div>
+            )}
+            {!this.autoUpdateData() &&
+              this.returnFoFUploadButton((fileUrl: string) => {
+                this.openGraphImage(fileUrl);
+                this.openGraphImageSource('fof-upload');
+              })}
+            {this.openGraphImageSource() !== 'auto' && this.openGraphImageSource() !== 'custom' && (
+              <div className="SeoItemContent-helpertext">
+                {app.translator.trans('fof-seo.forum.meta_seo.image.managed_by', {
+                  source: this.openGraphImageSource(),
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  robotsField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.robots.label')}</div>
+          <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.robots.help')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className={classList('SeoTags-dropdown-container', this.seoTagsOpened && 'SeoTags-dropdown-open')}>
+            <div className="SeoTags" onclick={() => (this.seoTagsOpened = !this.seoTagsOpened)}>
+              {this.returnTag(
+                !this.robotsNoindex(),
+                app.translator.trans('fof-seo.forum.meta_seo.robots.tags.indexing_allowed'),
+                app.translator.trans('fof-seo.forum.meta_seo.robots.tags.indexing_not_allowed')
+              )}
+              {this.returnTag(
+                !this.robotsNofollow(),
+                app.translator.trans('fof-seo.forum.meta_seo.robots.tags.follow_allowed'),
+                app.translator.trans('fof-seo.forum.meta_seo.robots.tags.follow_not_allowed')
+              )}
+              {this.robotsNoarchive() && this.returnTag(false, '', app.translator.trans('fof-seo.forum.meta_seo.robots.tags.archive_not_allowed'))}
+              {this.robotsNoimageindex() &&
+                this.returnTag(false, '', app.translator.trans('fof-seo.forum.meta_seo.robots.tags.imageindex_not_allowed'))}
+              {this.robotsNosnippet() && this.returnTag(false, '', app.translator.trans('fof-seo.forum.meta_seo.robots.tags.snippet_not_allowed'))}
+            </div>
+            <div className="SeoTags-dropdown">
+              <Switch
+                state={!this.robotsNoindex()}
+                onchange={(value: boolean) => {
+                  this.robotsNoindex(!value);
+                  this.updateHasChanges();
+                }}
+              >
+                {app.translator.trans('fof-seo.forum.meta_seo.robots.switch.indexing')}
+              </Switch>
+              <Switch
+                state={!this.robotsNofollow()}
+                onchange={(value: boolean) => {
+                  this.robotsNofollow(!value);
+                  this.updateHasChanges();
+                }}
+              >
+                {app.translator.trans('fof-seo.forum.meta_seo.robots.switch.follow')}
+              </Switch>
+              <Switch
+                state={this.robotsNoarchive()}
+                onchange={(value: boolean) => {
+                  this.robotsNoarchive(value);
+                  this.updateHasChanges();
+                }}
+              >
+                {app.translator.trans('fof-seo.forum.meta_seo.robots.switch.noarchive')}
+              </Switch>
+              <Switch
+                state={this.robotsNoimageindex()}
+                onchange={(value: boolean) => {
+                  this.robotsNoimageindex(value);
+                  this.updateHasChanges();
+                }}
+              >
+                {app.translator.trans('fof-seo.forum.meta_seo.robots.switch.noimageindex')}
+              </Switch>
+              <Switch
+                state={this.robotsNosnippet()}
+                onchange={(value: boolean) => {
+                  this.robotsNosnippet(value);
+                  this.updateHasChanges();
+                }}
+              >
+                {app.translator.trans('fof-seo.forum.meta_seo.robots.switch.nosnippet')}
+              </Switch>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  readingTimeField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.reading_time.label')}</div>
+          <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.reading_time.help')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <input
+              className="FormControl"
+              bidi={this.estimatedReadingTime}
+              placeholder={extractText(app.translator.trans('fof-seo.forum.meta_seo.reading_time.placeholder'))}
+              type="number"
+              disabled={this.autoUpdateData()}
+            />
+            {this.autoUpdateData() && (
+              <div className="ManagedText">
+                <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  twitterField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.twitter.label')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <Switch
+              state={!this.enableCustomTwitter}
+              onchange={(value: boolean) => (this.enableCustomTwitter = !value)}
+              disabled={this.autoUpdateData()}
+            >
+              {app.translator.trans('fof-seo.forum.meta_seo.twitter.auto_switch')}
+            </Switch>
+            {this.autoUpdateData() && (
+              <div className="ManagedText">
+                <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  twitterTitleField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.twitter.title')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <input className="FormControl" bidi={this.twitterTitle} placeholder={this.metaTitle() ?? ''} disabled={this.autoUpdateData()} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  twitterDescriptionField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.twitter.description')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <textarea
+              className="FormControl"
+              bidi={this.twitterDescription}
+              placeholder={this.description() ?? ''}
+              disabled={this.autoUpdateData()}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  twitterImageField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.twitter.image.label')}</div>
+          <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.twitter.image.help')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <input
+              className="FormControl"
+              bidi={this.twitterImage}
+              placeholder={this.openGraphImage() ?? extractText(app.translator.trans('fof-seo.forum.meta_seo.image.placeholder'))}
+              disabled={this.autoUpdateData() && this.twitterImage() === 'auto'}
+            />
+            {this.returnFoFUploadButton((fileUrl: string) => {
+              this.twitterImage(fileUrl);
+              this.twitterImageSource('fof-upload');
+            })}
+            {this.twitterImageSource() !== 'auto' && this.twitterImageSource() !== 'custom' && (
+              <div className="SeoItemContent-helpertext">
+                {app.translator.trans('fof-seo.forum.meta_seo.image.managed_by', {
+                  source: this.twitterImageSource(),
+                })}
+                -{' '}
+                <a
+                  href="#"
+                  onclick={(e: Event) => {
+                    e.preventDefault();
+
+                    this.twitterImage(null);
+                    this.twitterImageSource('auto');
+                    this.updateHasChanges();
+                  }}
+                >
+                  {app.translator.trans('fof-seo.forum.meta_seo.twitter.image.reset')}
+                </a>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  openGraphField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.og.label')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <Switch
+              state={!this.enableCustomOpenGraph}
+              onchange={(value: boolean) => (this.enableCustomOpenGraph = !value)}
+              disabled={this.autoUpdateData()}
+            >
+              {app.translator.trans('fof-seo.forum.meta_seo.og.auto_switch')}
+            </Switch>
+            {this.autoUpdateData() && (
+              <div className="ManagedText">
+                <Icon name="fas fa-check" /> {app.translator.trans('fof-seo.forum.meta_seo.managed')}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  openGraphTitleField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.og.title')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <input className="FormControl" bidi={this.openGraphTitle} placeholder={this.metaTitle() ?? ''} disabled={this.autoUpdateData()} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  openGraphDescriptionField(): Mithril.Children {
+    return (
+      <div className="SeoItemContainer">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{app.translator.trans('fof-seo.forum.meta_seo.og.description.label')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <div className="ManagedContainer">
+            <textarea
+              className="FormControl"
+              bidi={this.openGraphDescription}
+              placeholder={this.description() ?? ''}
+              disabled={this.autoUpdateData()}
+            />
+          </div>
         </div>
       </div>
     );
