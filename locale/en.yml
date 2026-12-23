@@ -204,6 +204,15 @@ fof-seo:
           noimageindex: Disable indexing images on this page (noimageindex)
           nosnippet: Disable text snippets on page (nosnippet)
 
+      include_replies:
+        label: Include replies
+        help: Describe the replies in this discussion's structured data for search engines. An accepted answer is described either way.
+
+        options:
+          default: Use forum default
+          include: Include
+          exclude: Exclude
+
       reading_time:
         label: Estimated reading time
         help: Estimated reading time in seconds.

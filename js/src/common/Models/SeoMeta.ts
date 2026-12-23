@@ -40,6 +40,11 @@ export default class SeoMeta extends Model {
     return this.attribute<boolean>('robotsNosnippet');
   }
 
+  /** Null follows the forum-wide setting. */
+  includeReplies(): boolean | null {
+    return this.attribute<boolean | null>('includeReplies');
+  }
+
   twitterTitle(): string | null {
     return this.attribute<string | null>('twitterTitle');
   }

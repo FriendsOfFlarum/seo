@@ -29,8 +29,8 @@ use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * Unless the admin turns it off, the replies shown on a discussion page are
- * schema.org `Comment` nodes on the `DiscussionForumPosting`. With flarum/likes,
+ * Unless the forum or the discussion leaves them out, the replies shown on a
+ * discussion page are schema.org `Comment` nodes on the `DiscussionForumPosting`. With flarum/likes,
  * or fof/gamification votes the visitor may see, each carries a `LikeAction`
  * count (GH #130).
  */
@@ -156,6 +156,36 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
 
         $this->assertNotNull($entry);
         $this->assertArrayNotHasKey('comment', $entry);
+    }
+
+    public static function discussionOverrides(): array
+    {
+        return [
+            'included while the forum leaves replies out' => ['0', true, true],
+            'excluded while the forum includes replies'   => ['1', false, false],
+            'follows a forum that includes replies'       => ['1', null, true],
+            'follows a forum that leaves replies out'     => ['0', null, false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('discussionOverrides')]
+    public function a_discussion_can_override_the_forum_wide_setting(string $forum, ?bool $discussion, bool $expected): void
+    {
+        $this->setting('seo_post_crawler', $forum);
+        $this->seedThread();
+        $this->prepareDatabase([
+            'seo_meta' => [
+                ['object_type' => 'discussions', 'object_id' => 1, 'include_replies' => $discussion, 'created_at' => Carbon::now()],
+            ],
+        ]);
+
+        $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread'), 'DiscussionForumPosting');
+
+        $this->assertNotNull($entry);
+        $this->assertCount($expected ? 2 : 0, $entry['comment'] ?? []);
+        // The total is about the thread, not about what is described.
+        $this->assertSame(2, $entry['commentCount'] ?? null);
     }
 
     #[Test]

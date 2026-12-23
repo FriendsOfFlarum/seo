@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool        $robots_noarchive
  * @property bool        $robots_noimageindex
  * @property bool        $robots_nosnippet
+ * @property ?bool       $include_replies         Null follows the forum-wide setting
  * @property ?string     $twitter_title
  * @property ?string     $twitter_description
  * @property ?string     $twitter_image
@@ -74,6 +75,7 @@ class SeoMeta extends AbstractModel
         'robots_noarchive'    => 'bool',
         'robots_noimageindex' => 'bool',
         'robots_nosnippet'    => 'bool',
+        'include_replies'     => 'bool',
         'created_at'          => 'datetime',
         'updated_at'          => 'datetime',
     ];

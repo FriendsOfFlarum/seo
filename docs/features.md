@@ -40,6 +40,10 @@ Discussion structured data describes the opening post and the replies shown on
 each discussion page. Turn **Include replies** off to leave the replies out.
 Hidden, private and unapproved posts are always left out.
 
+A discussion can make an exception, whichever way the setting is: choose
+**Include** or **Exclude** under **Include replies** in its
+[*Configure SEO* dialog](meta-management.md#replies-in-structured-data).
+
 Discussion markup links to page one and reports the total number of replies
 across the thread. Pages without the opening post describe it by reference.
 Replies carry an approval count from [flarum/likes](https://github.com/flarum/likes)

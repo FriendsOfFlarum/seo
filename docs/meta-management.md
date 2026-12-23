@@ -18,11 +18,12 @@ whenever the underlying content changes (a discussion's title, its first post,
 its tags, and so on), so pages don't have to be recomputed on every request.
 
 While **Auto update meta tags** is on, the data is managed and only **keywords**
-can be edited. Turn it off to take full manual control of every field.
+can be edited, along with the settings that aren't filled in automatically
+(robots directives and **Include replies**). Turn it off to take full manual
+control of every field.
 
-> If you edit a managed item, auto-updating switches off for it. Re-enabling
-> **Auto update meta tags** discards your manual changes and resumes automatic
-> updates from then on.
+> Turning **Auto update meta tags** back on discards your manual changes to the
+> managed fields and resumes automatic updates from then on.
 
 ## Fields you can set
 
@@ -32,9 +33,26 @@ can be edited. Turn it off to take full manual control of every field.
   `nosnippet` for that page. With [fof/sitemap](sitemap-and-robots.md)
   enabled, a discussion, tag or Page set to `noindex` is also left out of the
   sitemap (from its next build); the other directives don't affect it
+- **Include replies** (discussions only) — see below
 - **Estimated reading time**
 - **Twitter/X card** — a custom title, description and image
 - **Open Graph** — a custom title, description and image
+
+## Replies in structured data
+
+**Include replies** decides whether a discussion's structured data also
+describes its replies:
+
+- **Use forum default** follows the forum-wide
+  [**Include replies**](features.md#include-replies) setting, also when that
+  changes later.
+- **Include** and **Exclude** apply to this discussion whatever the forum-wide
+  setting is.
+
+For example, leave replies out forum-wide and include them only in release notes
+or support threads. In a Q&A discussion this covers the suggested answers; the
+accepted answer is described either way. Changing it doesn't affect **Auto update
+meta tags**.
 
 ## How overrides resolve
 

@@ -4,6 +4,7 @@ import { IFormModalAttrs } from 'flarum/common/components/FormModal';
 import FormModal from 'flarum/common/components/FormModal';
 import Button from 'flarum/common/components/Button';
 import Switch from 'flarum/common/components/Switch';
+import Select from 'flarum/common/components/Select';
 import Link from 'flarum/common/components/Link';
 import Stream from 'flarum/common/utils/Stream';
 import Alert from 'flarum/common/components/Alert';
@@ -52,6 +53,7 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
   robotsNoarchive!: Stream<boolean>;
   robotsNoimageindex!: Stream<boolean>;
   robotsNosnippet!: Stream<boolean>;
+  includeReplies!: Stream<boolean | null>;
   twitterTitle!: Stream<string | null>;
   twitterDescription!: Stream<string | null>;
   twitterImage!: Stream<string | null>;
@@ -120,6 +122,7 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
     this.robotsNoarchive = Stream(meta.robotsNoarchive());
     this.robotsNoimageindex = Stream(meta.robotsNoimageindex());
     this.robotsNosnippet = Stream(meta.robotsNosnippet());
+    this.includeReplies = Stream(meta.includeReplies());
     this.twitterTitle = Stream(meta.twitterTitle());
     this.twitterDescription = Stream(meta.twitterDescription());
     this.twitterImage = Stream(meta.twitterImage());
@@ -174,7 +177,7 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
     return (
       <div>
         <div className="Modal-body" onkeyup={() => this.updateHasChanges()}>
-          <Form>{this.fields().toArray()}</Form>
+          <Form>{this.fields().toArray(true)}</Form>
         </div>
         <div style="padding: 25px 30px; text-align: center;">
           {this.closeInfoText && (
@@ -197,6 +200,11 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
     items.add('keywords', this.keywordsField(), 85);
     items.add('image', this.imageField(), 80);
     items.add('robots', this.robotsField(), 75);
+
+    if (this.meta?.objectType() === 'discussions') {
+      items.add('includeReplies', this.includeRepliesField(), 72);
+    }
+
     items.add('readingTime', this.readingTimeField(), 70);
     items.add('twitter', this.twitterField(), 65);
 
@@ -425,6 +433,35 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
               </Switch>
             </div>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  includeRepliesField(): Mithril.Children {
+    const includeReplies = this.includeReplies() ?? null;
+    const label = app.translator.trans('fof-seo.forum.meta_seo.include_replies.label');
+
+    return (
+      <div className="SeoItemContainer SeoIncludeReplies">
+        <div className="SeoItemInfo">
+          <div className="SeoItemInfo-title">{label}</div>
+          <div className="helpText">{app.translator.trans('fof-seo.forum.meta_seo.include_replies.help')}</div>
+        </div>
+        <div className="SeoItemContent">
+          <Select
+            aria-label={extractText(label)}
+            value={includeReplies === null ? 'default' : includeReplies ? 'include' : 'exclude'}
+            options={{
+              default: extractText(app.translator.trans('fof-seo.forum.meta_seo.include_replies.options.default')),
+              include: extractText(app.translator.trans('fof-seo.forum.meta_seo.include_replies.options.include')),
+              exclude: extractText(app.translator.trans('fof-seo.forum.meta_seo.include_replies.options.exclude')),
+            }}
+            onchange={(value: 'default' | 'include' | 'exclude') => {
+              this.includeReplies(value === 'default' ? null : value === 'include');
+              this.updateHasChanges();
+            }}
+          />
         </div>
       </div>
     );
@@ -722,6 +759,7 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
     data.robotsNoarchive = this.robotsNoarchive();
     data.robotsNoimageindex = this.robotsNoimageindex();
     data.robotsNosnippet = this.robotsNosnippet();
+    data.includeReplies = this.includeReplies() ?? null;
 
     if (this.twitterTitle() !== '') {
       data.twitterTitle = this.twitterTitle() ?? null;

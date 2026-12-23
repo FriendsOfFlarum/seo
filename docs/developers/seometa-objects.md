@@ -27,7 +27,8 @@ Managed records are updated in the background when the underlying object changes
 (e.g. a discussion's title, its first post, or its tags), so tags don't have to
 be recalculated on every page load.
 
-While managed, only **keywords** are editable. Turning off **Auto update meta
+While managed, only **keywords**, the robots directives and a discussion's
+**Include replies** are editable. Turning off **Auto update meta
 tags** unlocks every field. Re-enabling it discards manual changes and resumes
 automatic updates.
 

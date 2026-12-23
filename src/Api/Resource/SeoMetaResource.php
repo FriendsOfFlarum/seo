@@ -138,6 +138,9 @@ class SeoMetaResource extends Resource\AbstractDatabaseResource
             Schema\Boolean::make('robotsNoimageindex'),
             Schema\Boolean::make('robotsNosnippet'),
 
+            // Structured data
+            Schema\Boolean::make('includeReplies')->nullable(),
+
             // Twitter tags
             Schema\Str::make('twitterTitle')->nullable(),
             Schema\Str::make('twitterDescription')->nullable(),
