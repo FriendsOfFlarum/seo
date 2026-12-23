@@ -22,7 +22,6 @@ use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Tags\Tag;
 use Flarum\User\UserRepository;
 use FoF\Seo\Indexability\IndexabilityPolicy;
-use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\SeoProperties;
 use FoF\Seo\Support\AuthorSchema;
 use FoF\Seo\Support\PostDates;
@@ -82,14 +81,14 @@ class DiscussionBestAnswerPage implements PageDriverInterface
         /** @var Collection<int, Tag> $discussionTags */
         $discussionTags = $discussion->tags;
 
-        $crawlerEnabled = (bool) $this->settingsRepositoryInterface->get('seo_post_crawler');
+        $includeReplies = $this->context->includesReplies($discussion);
 
         $enableLikes = $this->extensionManager->isEnabled('flarum-likes');
 
         $bestAnswerId = $discussion->best_answer_post_id;
 
         $window = $this->context->window($discussion);
-        $replies = $crawlerEnabled ? $window->replies($discussion) : new Collection();
+        $replies = $includeReplies ? $window->replies($discussion) : new Collection();
         $posts = new Collection($replies->all());
         $acceptedAnswer = $window->acceptedAnswer($discussion, $bestAnswerId);
         if ($acceptedAnswer !== null && !$posts->contains('id', $acceptedAnswer->id)) {
@@ -149,17 +148,14 @@ class DiscussionBestAnswerPage implements PageDriverInterface
             $discussionDriver = $this->container->make(PageManager::class)->getExtenders('discussion')['discussion'] ?? null;
 
             if ($discussionDriver instanceof DiscussionPage) {
-                $discussionDriver->buildForumPosting($discussion, $properties, $crawlerEnabled ? $replies : null, $replyMedia);
+                $discussionDriver->buildForumPosting($discussion, $properties, $includeReplies ? $replies : null, $replyMedia);
             }
 
             return;
         }
 
         // Get seo-meta-date
-        $seoMeta = SeoMeta::findByModelOrCreate($discussion);
-
-        // Run events in case the model was created
-        $this->dispatchEventsFor($seoMeta);
+        $seoMeta = $this->context->seoMeta($discussion);
 
         // Update ld-json
         $properties

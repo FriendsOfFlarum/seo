@@ -34,7 +34,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * Tests the optional fof/best-answer integration.
  *
  * When a discussion in a Q&A tag has an answer to mark up on the page (the
- * accepted one, or a reply with `seo_post_crawler` on), the
+ * accepted one, or a reply where those are included), the
  * DiscussionBestAnswerPage driver emits a schema.org `QAPage` — instead of the
  * regular `DiscussionForumPosting`. This is what lets Google show the accepted
  * answer in search results, so the structure matters.
@@ -929,7 +929,6 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->assertSame('Answer', $accepted['@type'] ?? null);
         $this->assertStringContainsString('Use flour, water and yeast.', $accepted['text'] ?? '');
 
-        // Suggested answers need the crawler on.
         $this->assertArrayNotHasKey('suggestedAnswer', $qaPage['mainEntity']);
     }
 
@@ -1127,6 +1126,57 @@ class BestAnswerPageTest extends ForumHtmlTestCase
         $this->assertArrayNotHasKey('text', $posting);
         $this->assertArrayNotHasKey('comment', $posting);
         $this->assertSame(25, $posting['commentCount']);
+    }
+
+    /** @return array<string, array{string, bool}> */
+    public static function discussionOverrides(): array
+    {
+        return [
+            'included while the forum leaves replies out' => ['0', true],
+            'excluded while the forum includes replies'   => ['1', false],
+        ];
+    }
+
+    private function overrideIncludeReplies(bool $include): void
+    {
+        $this->prepareDatabase([
+            'seo_meta' => [
+                ['object_type' => 'discussions', 'object_id' => 1, 'title' => 'How do I bake bread?', 'include_replies' => $include, 'created_at' => Carbon::now()],
+            ],
+        ]);
+    }
+
+    /** The accepted answer is described either way; the override decides on the others. */
+    #[Test]
+    #[DataProvider('discussionOverrides')]
+    public function a_discussion_can_override_whether_suggested_answers_are_described(string $forum, bool $include): void
+    {
+        $this->setting('seo_post_crawler', $forum);
+        $this->seedQnaDiscussion();
+        $this->overrideIncludeReplies($include);
+
+        $question = $this->findSchemaEntry($this->fetchForumHtml('/d/1-how-do-i-bake-bread'), 'QAPage')['mainEntity'] ?? [];
+
+        $this->assertStringContainsString('Use flour', $question['acceptedAnswer']['text'] ?? '');
+        $this->assertCount($include ? 1 : 0, $question['suggestedAnswer'] ?? []);
+    }
+
+    #[Test]
+    #[DataProvider('discussionOverrides')]
+    public function the_override_applies_to_an_unanswered_qa_discussion(string $forum, bool $include): void
+    {
+        $this->setting('seo_post_crawler', $forum);
+        $this->seedQnaDiscussion(['best_answer_post_id' => null]);
+        $this->overrideIncludeReplies($include);
+
+        $html = $this->fetchForumHtml('/d/1-how-do-i-bake-bread');
+
+        if ($include) {
+            $this->assertCount(2, $this->findSchemaEntry($html, 'QAPage')['mainEntity']['suggestedAnswer'] ?? []);
+        } else {
+            $this->assertNull($this->findSchemaEntry($html, 'QAPage'));
+            $this->assertArrayNotHasKey('comment', $this->findSchemaEntry($html, 'DiscussionForumPosting') ?? ['comment' => null]);
+        }
     }
 
     #[Test]

@@ -24,7 +24,6 @@ use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Tags\Tag;
 use Flarum\User\UserRepository;
 use FoF\Seo\Indexability\IndexabilityPolicy;
-use FoF\Seo\SeoMeta\SeoMeta;
 use FoF\Seo\SeoProperties;
 use FoF\Seo\Support\AuthorSchema;
 use FoF\Seo\Support\PostDates;
@@ -153,12 +152,7 @@ class DiscussionPage implements PageDriverInterface
         $discussionTags = $tagsEnabled ? $discussion->tags : new Collection();
 
         // Get seo-meta-date
-        $seoMeta = SeoMeta::findByModelOrCreate(
-            $discussion
-        );
-
-        // Run events in case the model was created
-        $this->dispatchEventsFor($seoMeta);
+        $seoMeta = $this->context->seoMeta($discussion);
 
         // Update ld-json
         $properties
@@ -192,8 +186,7 @@ class DiscussionPage implements PageDriverInterface
         }
 
         $window = $this->context->window($discussion);
-        $crawl = (bool) $this->settingsRepositoryInterface->get('seo_post_crawler');
-        $pageReplies = $crawl ? $window->replies($discussion) : new Collection();
+        $pageReplies = $this->context->includesReplies($discussion) ? $window->replies($discussion) : new Collection();
         if ($replies !== null) {
             $pageReplies = $pageReplies->whereIn('id', $replies->modelKeys());
         }

@@ -11,6 +11,7 @@
 
 namespace FoF\Seo\SeoMeta\Commands;
 
+use Flarum\Foundation\ValidationException;
 use FoF\Seo\SeoMeta\SeoMeta;
 use Illuminate\Support\Arr;
 
@@ -25,6 +26,14 @@ class UpdateSeoMetaHandler
 
         $seoMeta = SeoMeta::findOrFail($command->id);
 
+        $includeReplies = Arr::get($command->data, 'attributes.includeReplies');
+
+        // The endpoint's custom action skips the schema's own validation, and any
+        // other value would be cast to one of the two overrides.
+        if ($includeReplies !== null && !is_bool($includeReplies)) {
+            throw new ValidationException(['includeReplies' => 'includeReplies must be true, false or null.']);
+        }
+
         $seoMeta->auto_update_data = Arr::get($command->data, 'attributes.autoUpdateData', true);
         $seoMeta->title = Arr::get($command->data, 'attributes.title');
         $seoMeta->description = Arr::get($command->data, 'attributes.description');
@@ -36,6 +45,9 @@ class UpdateSeoMetaHandler
         $seoMeta->robots_noarchive = Arr::get($command->data, 'attributes.robotsNoarchive', false);
         $seoMeta->robots_noimageindex = Arr::get($command->data, 'attributes.robotsNoimageindex', false);
         $seoMeta->robots_nosnippet = Arr::get($command->data, 'attributes.robotsNosnippet', false);
+
+        // Structured data
+        $seoMeta->include_replies = $includeReplies;
 
         // Twitter tags
         $seoMeta->twitter_title = Arr::get($command->data, 'attributes.twitterTitle', null);

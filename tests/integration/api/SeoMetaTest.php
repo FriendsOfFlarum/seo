@@ -242,6 +242,43 @@ class SeoMetaTest extends TestCase
         }
     }
 
+    #[Test]
+    public function include_replies_can_be_overridden_and_reset(): void
+    {
+        $includeReplies = fn ($response) => json_decode($response->getBody()->getContents(), true)['data']['attributes']['includeReplies'];
+
+        $this->assertNull($includeReplies($this->send($this->buildRequest('GET', '/api/seo_meta/1', 1))));
+        $this->assertNull($includeReplies($this->send($this->buildRequest('GET', '/api/seo_meta/discussions-2', 1))));
+
+        foreach ([true, false, null] as $value) {
+            $response = $this->send($this->buildRequest('PATCH', '/api/seo_meta/1', self::TRUSTED_USER_ID, [
+                'data' => ['attributes' => ['includeReplies' => $value]],
+            ]));
+
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame($value, $includeReplies($response));
+            $this->assertSame($value, SeoMeta::findOrFail(1)->include_replies);
+        }
+    }
+
+    #[Test]
+    #[DataProvider('invalidIncludeReplies')]
+    public function include_replies_must_be_a_boolean_or_null(mixed $value): void
+    {
+        $response = $this->send($this->buildRequest('PATCH', '/api/seo_meta/1', 1, [
+            'data' => ['attributes' => ['title' => 'Updated title', 'includeReplies' => $value]],
+        ]));
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('Existing title', SeoMeta::findOrFail(1)->title);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function invalidIncludeReplies(): array
+    {
+        return ['string' => ['false'], 'number' => [0], 'array' => [[]]];
+    }
+
     /**
      * @param array<string, mixed>|null $json
      */

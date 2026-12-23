@@ -127,7 +127,7 @@ return [
       ])
       ->whenExtensionEnabled('flarum-mcp', fn () => [
           (new \Flarum\Mcp\Extend\Mcp())
-            ->describe('seoMeta', 'Per-page SEO overrides (title, meta description, keywords, robots directives, Open Graph and Twitter titles, descriptions and images) for a discussion, tag or fof/pages page, identified by objectType (its table, such as discussions) and objectId. Listing, fetching or updating them directly needs the permission to configure SEO and covers only objects the user can see; a discussion includes its own.'),
+            ->describe('seoMeta', 'Per-page SEO overrides (title, meta description, keywords, robots directives, whether structured data includes the replies of a discussion, Open Graph and Twitter titles, descriptions and images) for a discussion, tag or fof/pages page, identified by objectType (its table, such as discussions) and objectId. Listing, fetching or updating them directly needs the permission to configure SEO and covers only objects the user can see; a discussion includes its own.'),
       ])
       ->whenExtensionEnabled('fof-merge-discussions', fn () => [
           (new Extend\Event())

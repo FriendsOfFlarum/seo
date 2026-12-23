@@ -11,15 +11,30 @@
     max-width: 100% !important;
   }
 
+  // Core shrinks it to its content, which the full-width select inside can't size.
+  .Select {
+    display: block;
+  }
+
   .SeoItemContainer {
     display: flex;
     margin-bottom: 15px;
+
+    @media @phone {
+      flex-direction: column;
+      gap: 8px;
+    }
 
     .SeoItemInfo {
       width: 200px;
       flex-grow: 0;
       flex-shrink: 0;
       padding-inline-end: 35px;
+
+      @media @phone {
+        width: auto;
+        padding-inline-end: 0;
+      }
 
       .SeoItemInfo-title {
         font-weight: bold;
