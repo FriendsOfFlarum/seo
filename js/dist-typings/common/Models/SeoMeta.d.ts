@@ -12,6 +12,8 @@ export default class SeoMeta extends Model {
     robotsNoarchive(): boolean;
     robotsNoimageindex(): boolean;
     robotsNosnippet(): boolean;
+    /** Null follows the forum-wide setting. */
+    includeReplies(): boolean | null;
     twitterTitle(): string | null;
     twitterDescription(): string | null;
     twitterImage(): string | null;

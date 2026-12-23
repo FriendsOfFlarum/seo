@@ -1,6 +1,7 @@
 import { IFormModalAttrs } from 'flarum/common/components/FormModal';
 import FormModal from 'flarum/common/components/FormModal';
 import Stream from 'flarum/common/utils/Stream';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 import SeoMeta, { SeoImageSource } from '../Models/SeoMeta';
 export interface MetaSeoModalAttrs extends IFormModalAttrs {
@@ -35,6 +36,7 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
     robotsNoarchive: Stream<boolean>;
     robotsNoimageindex: Stream<boolean>;
     robotsNosnippet: Stream<boolean>;
+    includeReplies: Stream<boolean | null>;
     twitterTitle: Stream<string | null>;
     twitterDescription: Stream<string | null>;
     twitterImage: Stream<string | null>;
@@ -52,6 +54,22 @@ export default class MetaSeoModal extends FormModal<MetaSeoModalAttrs> {
     className(): string;
     initializeLoad(): void;
     content(): JSX.Element;
+    fields(): ItemList<Mithril.Children>;
+    autoUpdateField(): Mithril.Children;
+    metaTitleField(): Mithril.Children;
+    metaDescriptionField(): Mithril.Children;
+    keywordsField(): Mithril.Children;
+    imageField(): Mithril.Children;
+    robotsField(): Mithril.Children;
+    includeRepliesField(): Mithril.Children;
+    readingTimeField(): Mithril.Children;
+    twitterField(): Mithril.Children;
+    twitterTitleField(): Mithril.Children;
+    twitterDescriptionField(): Mithril.Children;
+    twitterImageField(): Mithril.Children;
+    openGraphField(): Mithril.Children;
+    openGraphTitleField(): Mithril.Children;
+    openGraphDescriptionField(): Mithril.Children;
     /**
      * Lazily load the fof/upload modules when that (optional) extension is enabled.
      *
