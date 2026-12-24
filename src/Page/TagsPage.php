@@ -11,6 +11,7 @@
 
 namespace FoF\Seo\Page;
 
+use Flarum\Http\UrlGenerator;
 use Flarum\Settings\SettingsRepositoryInterface;
 use FoF\Seo\Breadcrumb\Crumb;
 use FoF\Seo\SeoProperties;
@@ -25,6 +26,7 @@ class TagsPage implements PageDriverInterface
     public function __construct(
         protected readonly TranslatorInterface $translator,
         protected readonly SettingsRepositoryInterface $settings,
+        protected readonly UrlGenerator $urlGenerator,
     ) {
     }
 
@@ -45,14 +47,16 @@ class TagsPage implements PageDriverInterface
         $title = $this->translator->trans('flarum-tags.forum.all_tags.meta_title_text');
 
         // As the forum home, the tags page is the root; /tags is just an alias.
-        $path = $this->settings->get('default_route') === '/tags' ? '' : '/tags';
+        $url = $this->settings->get('default_route') === '/tags'
+            ? $properties->withApplicationPath('')
+            : $this->urlGenerator->to('forum')->route('tags');
 
         $properties
             ->setSchemaJson('@type', 'CollectionPage')
             ->setSchemaJson('name', $title)
             ->setTitle($title)
-            ->setUrl($path)
-            ->setCanonicalUrl($path);
+            ->setUrl($url, false)
+            ->setCanonicalUrl($url, false);
 
         // Breadcrumb: Home › Tags. "Tags" is the current page (no url).
         $properties->breadcrumb()->push(new Crumb($title));

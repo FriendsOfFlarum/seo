@@ -12,6 +12,8 @@
 namespace FoF\Seo\Tests\integration\forum;
 
 use Carbon\Carbon;
+use Flarum\Extend;
+use Flarum\Forum\Content\User as UserContent;
 use Flarum\User\User;
 use FoF\Seo\Extend\SEO;
 use FoF\Seo\Page\ProfilePage;
@@ -246,6 +248,28 @@ class ProfilePageTest extends ForumHtmlTestCase
         $this->assertNotNull($entry, 'Expected a ProfilePage entry under the id slug driver.');
         $this->assertSame('victorinox', $entry['mainEntity']['name'] ?? null);
         $this->assertSame('http://localhost/u/2', $this->findMetaByProperty($html, 'og:url'));
+    }
+
+    #[Test]
+    public function profile_metadata_uses_the_named_route(): void
+    {
+        $this->extend(
+            (new Extend\Frontend('forum'))
+                ->removeRoute('user')
+                ->route('/member/{username}[/{filter:[^/]*}]', 'user', UserContent::class)
+        );
+        $this->setting('slug_driver_Flarum\\User\\User', 'id_with_display_name');
+
+        $html = $this->fetchForumHtml('/member/2-victorinox');
+        $profileUrl = 'http://localhost/member/2-victorinox';
+
+        $this->assertSame($profileUrl, $this->findCanonicalUrl($html));
+        $this->assertSame($profileUrl, $this->findMetaByProperty($html, 'og:url'));
+        $this->assertSame($profileUrl, $this->findMetaByName($html, 'twitter:url'));
+
+        $entry = $this->findSchemaEntry($html, 'ProfilePage');
+        $this->assertSame($profileUrl, $entry['url'] ?? null);
+        $this->assertSame($profileUrl, $entry['mainEntity']['url'] ?? null);
     }
 
     public static function robotsIndexingRules(): array

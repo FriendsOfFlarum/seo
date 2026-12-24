@@ -11,6 +11,7 @@
 
 namespace FoF\Seo\Page;
 
+use Flarum\Http\UrlGenerator;
 use Flarum\Settings\SettingsRepositoryInterface;
 use FoF\Seo\SeoProperties;
 use Psr\Http\Message\ServerRequestInterface;
@@ -19,6 +20,7 @@ class IndexPage implements PageDriverInterface
 {
     public function __construct(
         protected readonly SettingsRepositoryInterface $settings,
+        protected readonly UrlGenerator $urlGenerator,
     ) {
     }
 
@@ -52,8 +54,9 @@ class IndexPage implements PageDriverInterface
         $properties->setCanonicalUrl('');
 
         if ($isSecondaryIndex) {
-            $properties->setUrl('/all');
-            $properties->setCanonicalUrl('/all');
+            $indexUrl = $this->urlGenerator->to('forum')->route('index');
+            $properties->setUrl($indexUrl, false);
+            $properties->setCanonicalUrl($indexUrl, false);
         }
     }
 }
