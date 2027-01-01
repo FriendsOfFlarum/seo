@@ -49,8 +49,8 @@ across the thread. Pages without the opening post describe it by reference.
 Replies carry an approval count from [flarum/likes](https://github.com/flarum/likes)
 and [fof/gamification](https://github.com/FriendsOfFlarum/gamification) when enabled.
 Upvotes are counted only where fof/gamification lets the visitor see them: the
-"See up/down vote count" permission, and only on the opening post while votes
-are limited to it.
+"See up/down vote count" permission, only on the opening post while votes are
+limited to it, and only in the tags voting is enabled for.
 With [fof/best-answer](https://github.com/FriendsOfFlarum/best-answer), the
 accepted answer can appear in the markup on its own page and on page one,
 where it is previewed. It is eligible even with **Include replies** off.

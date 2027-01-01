@@ -37,7 +37,7 @@
         "flarum/mcp": "*",
         "fof/pages": "^2.0.0",
         "fof/best-answer": "^2.0.0",
-        "fof/gamification": "*",
+        "fof/gamification": "^2.0.0",
         "flarum/phpstan": "^2.1.0",
         "flarum/testing": "^2.1.0",
         "fof/discussion-views": "*",
