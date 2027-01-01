@@ -13,6 +13,7 @@ namespace FoF\Seo\Page;
 
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
+use Flarum\Http\UrlGenerator;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 use FoF\Seo\Breadcrumb\Crumb;
@@ -29,6 +30,7 @@ class ProfilePage implements PageDriverInterface
         protected readonly SettingsRepositoryInterface $settings,
         protected readonly SlugManager $slugManager,
         protected readonly IndexabilityPolicy $indexability,
+        protected readonly UrlGenerator $urlGenerator,
     ) {
     }
 
@@ -69,6 +71,7 @@ class ProfilePage implements PageDriverInterface
         // The canonical profile slug under the configured driver (e.g. the
         // username, or `{id}-{name}`), used to build all profile URLs.
         $userSlug = $this->slugManager->forResource(User::class)->toSlug($user);
+        $profileUrl = $this->urlGenerator->to('forum')->route('user', ['username' => $userSlug]);
 
         // Profile title
         $profileTitle = $this->translator->trans('fof-seo.forum.profile_title', [
@@ -89,7 +92,7 @@ class ProfilePage implements PageDriverInterface
             'name'                      => $user->getAttribute('display_name'),
             'alternateName'             => $user->getAttribute('username'),
             'identifier'                => $user->id,
-            'url'                       => $properties->withApplicationPath('/u/'.$userSlug),
+            'url'                       => $profileUrl,
             'agentInteractionStatistic' => [
                 [
                     '@type'                => 'InteractionCounter',
@@ -144,10 +147,10 @@ class ProfilePage implements PageDriverInterface
             ->setDescription($profileDescription)
 
             // Profile URL
-            ->setUrl('/u/'.$userSlug)
+            ->setUrl($profileUrl, false)
 
             // Canonical url
-            ->setCanonicalUrl('/u/'.$userSlug);
+            ->setCanonicalUrl($profileUrl, false);
 
         // Breadcrumb: Home › {display name}. The profile is the current page.
         $properties->breadcrumb()->push(new Crumb($user->getAttribute('display_name')));

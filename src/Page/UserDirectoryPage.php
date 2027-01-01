@@ -11,6 +11,7 @@
 
 namespace FoF\Seo\Page;
 
+use Flarum\Http\UrlGenerator;
 use FoF\Seo\Breadcrumb\Crumb;
 use FoF\Seo\SeoProperties;
 use Psr\Http\Message\ServerRequestInterface;
@@ -23,6 +24,7 @@ class UserDirectoryPage implements PageDriverInterface
 {
     public function __construct(
         protected readonly TranslatorInterface $translator,
+        protected readonly UrlGenerator $urlGenerator,
     ) {
     }
 
@@ -42,12 +44,14 @@ class UserDirectoryPage implements PageDriverInterface
     ): void {
         $title = $this->translator->trans('fof-user-directory.forum.page.nav');
 
+        $url = $this->urlGenerator->to('forum')->route('fof_user_directory');
+
         $properties
             ->setSchemaJson('@type', 'CollectionPage')
             ->setSchemaJson('name', $title)
             ->setTitle($title)
-            ->setUrl('/users')
-            ->setCanonicalUrl('/users');
+            ->setUrl($url, false)
+            ->setCanonicalUrl($url, false);
 
         // Breadcrumb: Home › User Directory. It is the current page (no url).
         $properties->breadcrumb()->push(new Crumb($title));
