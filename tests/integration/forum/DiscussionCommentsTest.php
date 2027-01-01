@@ -760,13 +760,13 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     }
 
     /**
-     * With only fof/gamification enabled, the count comes from its votes and
-     * only positive votes count (downvotes are excluded).
+     * Without flarum/likes, the count comes from fof/gamification's upvotes
+     * alone (downvotes are excluded).
      */
     #[Test]
     public function comment_upvote_count_is_exposed_from_gamification_votes(): void
     {
-        $this->extension('fof-gamification');
+        $this->enableGamification();
         $this->seedThread();
         $this->letGuestsSeeEveryVote();
 
@@ -792,7 +792,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     public function comment_count_combines_likes_and_gamification_when_both_enabled(): void
     {
         $this->extension('flarum-likes');
-        $this->extension('fof-gamification');
+        $this->enableGamification();
         $this->seedThread();
         $this->letGuestsSeeEveryVote();
 
@@ -810,6 +810,20 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
 
         $stat = $entry['comment'][0]['interactionStatistic'] ?? null;
         $this->assertSame(3, $stat['userInteractionCount'] ?? null, 'Likes and gamification upvotes should be summed.');
+    }
+
+    /** Votes apply only in the tags chosen in fof/gamification's settings. */
+    private function enableGamification(int $enabledTag = 1): void
+    {
+        $this->extension('flarum-tags', 'fof-gamification');
+        $this->setting('fof-gamification.enabled-tags', json_encode([(string) $enabledTag]));
+        $this->prepareDatabase([
+            Tag::class => [
+                ['id' => 1, 'name' => 'General', 'slug' => 'general', 'position' => 0],
+                ['id' => 2, 'name' => 'Other', 'slug' => 'other', 'position' => 1],
+            ],
+            'discussion_tag' => [['discussion_id' => 1, 'tag_id' => 1]],
+        ]);
     }
 
     private function letGuestsSeeEveryVote(): void
@@ -842,7 +856,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     #[Test]
     public function upvotes_are_left_out_for_a_visitor_who_cannot_see_votes(): void
     {
-        $this->extension('fof-gamification');
+        $this->enableGamification();
         $this->setting('fof-gamification.firstPostOnly', '0');
         $this->seedThread();
         $this->seedVotes();
@@ -859,7 +873,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     public function only_likes_are_counted_for_a_visitor_who_cannot_see_votes(): void
     {
         $this->extension('flarum-likes');
-        $this->extension('fof-gamification');
+        $this->enableGamification();
         $this->setting('fof-gamification.firstPostOnly', '0');
         $this->seedThread();
         $this->seedVotes();
@@ -872,9 +886,26 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     }
 
     #[Test]
+    #[DataProvider('viewers')]
+    public function upvotes_are_left_out_in_a_tag_without_votes(?int $viewer): void
+    {
+        $this->enableGamification(2);
+        $this->seedThread();
+        $this->letGuestsSeeEveryVote();
+        $this->seedVotes();
+
+        $entry = $this->findSchemaEntry($this->fetchForumHtml('/d/1-bake-bread', $viewer), 'DiscussionForumPosting');
+
+        $this->assertNotNull($entry);
+        $this->assertNull($this->likeStatistic($entry));
+        $this->assertCount(2, $entry['comment'] ?? []);
+        $this->assertArrayNotHasKey('interactionStatistic', $entry['comment'][0]);
+    }
+
+    #[Test]
     public function reply_upvotes_are_left_out_when_votes_are_on_the_opening_post_only(): void
     {
-        $this->extension('fof-gamification');
+        $this->enableGamification();
         $this->seedThread();
         $this->prepareDatabase(['group_permission' => [['permission' => 'discussion.canSeeVotes', 'group_id' => Group::GUEST_ID]]]);
         $this->seedVotes();
@@ -889,7 +920,7 @@ class DiscussionCommentsTest extends ForumHtmlTestCase
     #[Test]
     public function upvotes_follow_the_permissions_of_the_visitor(): void
     {
-        $this->extension('fof-gamification');
+        $this->enableGamification();
         $this->setting('fof-gamification.firstPostOnly', '0');
         $this->seedThread();
         $this->prepareDatabase(['group_permission' => [['permission' => 'discussion.canSeeVotes', 'group_id' => Group::MEMBER_ID]]]);

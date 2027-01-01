@@ -8,7 +8,7 @@
     "@flarum/jest-config": "^2.2.0",
     "@flarum/prettier-config": "^1.0.0",
     "flarum-tsconfig": "^2.0.0",
-    "flarum-webpack-config": "^3.1.2",
+    "flarum-webpack-config": "^3.1.4",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
     "typescript-coverage-report": "^0.6.1",
